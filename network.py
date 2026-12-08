@@ -1,3 +1,6 @@
+from typing import override
+
+import torch
 from torch import nn
 
 
@@ -15,3 +18,7 @@ class ChessNetwork(nn.Module):
             nn.Linear(256, 1),
             nn.Tanh(),
         )
+
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.fc(x)
