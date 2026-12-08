@@ -6,8 +6,12 @@ class ChessNetwork(nn.Module):
         super().__init__()
         self.fc = nn.Sequential(
             nn.Conv2d(12, 32, 3, padding=1),
-            nn.SiLU(),
+            nn.ReLU(),
             nn.Conv2d(32, 64, 3, padding=1),
-            nn.SiLU(),
+            nn.ReLU(),
             nn.Flatten(),
+            nn.Linear(64 * 8 * 8, 256),
+            nn.ReLU(),
+            nn.Linear(256, 1),
+            nn.Tanh(),
         )
