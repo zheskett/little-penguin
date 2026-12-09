@@ -24,21 +24,8 @@ def board_to_tensor(board: Board) -> torch.Tensor:
     return x
 
 
-def board_to_bitboards(board: chess.Board) -> tuple[int, ...]:
-    return (
-        board.pawns & board.occupied_co[chess.WHITE],
-        board.knights & board.occupied_co[chess.WHITE],
-        board.bishops & board.occupied_co[chess.WHITE],
-        board.rooks & board.occupied_co[chess.WHITE],
-        board.queens & board.occupied_co[chess.WHITE],
-        board.kings & board.occupied_co[chess.WHITE],
-        board.pawns & board.occupied_co[chess.BLACK],
-        board.knights & board.occupied_co[chess.BLACK],
-        board.bishops & board.occupied_co[chess.BLACK],
-        board.rooks & board.occupied_co[chess.BLACK],
-        board.queens & board.occupied_co[chess.BLACK],
-        board.kings & board.occupied_co[chess.BLACK],
-    )
+def board_to_np(board: Board) -> np.ndarray:
+    return board_to_tensor(board).to(torch.uint8).numpy()
 
 
 def to_win_vector(

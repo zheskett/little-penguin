@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import override
 
 import chess
 import h5py
@@ -30,10 +31,10 @@ def generate_dataset():
     with h5py.File(filepath, "w") as f:
         board_set = f.create_dataset(
             "board",
-            (0, 12),
-            np.uint64,
-            maxshape=(None, 12),
-            chunks=(4096, 12),
+            (0, 12, 8, 8),
+            np.uint8,
+            maxshape=(None, 12, 8, 8),
+            chunks=(4096, 12, 8, 8),
             compression="lzf",
         )
         win_vector_set = f.create_dataset(
@@ -59,17 +60,17 @@ def generate_dataset():
                 dtype=np.float32,
                 count=count,
             )
-            bit_boards = np.fromiter(
-                map(board_to_bitboards, boards), dtype=(np.uint64, 12), count=count
+            board_short_tensors = np.fromiter(
+                map(board_to_np, boards), dtype=(np.uint8, (12, 8, 8)), count=count
             )
 
             board_set.resize(board_set.shape[0] + count, axis=0)
-            board_set[-count:] = bit_boards
+            board_set[-count:] = board_short_tensors
             win_vector_set.resize(win_vector_set.shape[0] + count, axis=0)
             win_vector_set[-count:] = vectors
 
 
-class PositionSet(Dataset[torch.Tensor]):
+class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
     def __init__(self, filepath: Path) -> None:
         super().__init__()
 
@@ -79,10 +80,21 @@ class PositionSet(Dataset[torch.Tensor]):
         with h5py.File(filepath, "r") as f:
             self.length = f["board"].shape[0]  # pyright: ignore
 
-    def open_file(self):
+    def _open_file(self):
         self.h5file = h5py.File(self.filepath, "r")
-        self.board_set = self.h5file["board"]
-        self.win_vector_set = self.h5file["win_vector"]
+
+    @override
+    def __getitem__(self, idxs):
+        if self.h5file is None:
+            self._open_file()
+
+        board_tensor = torch.from_numpy(self.h5file["board"][idxs]).to(torch.float32)  # pyright: ignore
+        win_vector_tensor = torch.from_numpy(self.h5file["win_vector"][idxs])  # pyright: ignore
+
+        return board_tensor, win_vector_tensor
+
+    def __len__(self):
+        return self.length
 
 
 if __name__ == "__main__":
