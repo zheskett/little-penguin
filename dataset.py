@@ -31,7 +31,7 @@ class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         if self.h5file is None:
             self._open_file()
 
-        board_tensor = torch.from_numpy(self.h5file["board"][idxs]).to(torch.float32)  # pyright: ignore
+        board_tensor = torch.from_numpy(self.h5file["board"][idxs])  # pyright: ignore
         win_vector_tensor = torch.from_numpy(self.h5file["win_vector"][idxs])  # pyright: ignore
 
         return board_tensor, win_vector_tensor

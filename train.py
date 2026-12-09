@@ -76,7 +76,9 @@ def train_loop(
             colour="red",
         ):
             board_tensor, win_vector_tensor = batch
-            board_tensor = board_tensor.to(device, non_blocking=on_cuda)
+            board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
+                torch.float32
+            )
             win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
 
             opt.zero_grad()
@@ -94,7 +96,9 @@ def train_loop(
         with torch.no_grad():
             for batch in tqdm(v_loader, desc="Validation", leave=False, colour="green"):
                 board_tensor, win_vector_tensor = batch
-                board_tensor = board_tensor.to(device, non_blocking=on_cuda)
+                board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
+                    torch.float32
+                )
                 win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
                 pred = network(board_tensor)
 
