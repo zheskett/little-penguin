@@ -9,13 +9,8 @@ from datasets import load_dataset
 from torch.utils.data import Dataset, Sampler
 from tqdm import tqdm
 
+import config as C
 from translation import *
-
-OUTPUT_DIR = "data"
-OUTPUT_NAME = "dataset.h5"
-
-BATCH_SIZE = 4096
-MAX_ITEMS = 4096 * 4096
 
 
 class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
@@ -47,38 +42,54 @@ class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
 
 class ChunkBatchSampler(Sampler):
     def __init__(
-        self, dataset, batch_size: int = BATCH_SIZE, shuffle: bool = False
+        self,
+        dataset,
+        batch_size: int = C.DATASET_BATCH_SIZE,
+        shuffle: bool = False,
+        use_range: list[int] | None = None,
     ) -> None:
         super().__init__()
         self.dataset = dataset
         self.shuffle = shuffle
         self.batch_size = batch_size
+        self.num_elms = len(self.dataset)
+
+        total_batches = (len(self.dataset) + self.batch_size - 1) // self.batch_size
+        if use_range is None:
+            self.use_range = list(range(total_batches))
+        else:
+            self.use_range = use_range
+
+        self.num_batches = len(self.use_range)
 
     @override
     def __iter__(self):
-        batches = len(self)
-        num_elms = len(self.dataset)
+        perm = (
+            torch.randperm(self.num_batches).tolist()
+            if self.shuffle
+            else range(self.num_batches)
+        )
+        iter_list = [self.use_range[i] for i in perm]
 
-        iter_list = torch.randperm(batches).tolist() if self.shuffle else range(batches)
         for idx in iter_list:
             s = int(idx) * self.batch_size
-            yield slice(s, min(s + self.batch_size, num_elms))
+            yield slice(s, min(s + self.batch_size, self.num_elms))
 
     def __len__(self):
-        return (len(self.dataset) + self.batch_size - 1) // self.batch_size
+        return self.num_batches
 
 
-def generate_dataset():
+def _generate_dataset():
     raw = (
         load_dataset("mateuszgrzyb/lichess-stockfish-normalized", split="train")
-        .select(range(MAX_ITEMS))
+        .select(range(C.DATASET_BATCH_SIZE))
         .shuffle(seed=67)
         .flatten_indices()
-        .batch(BATCH_SIZE, drop_last_batch=True)
+        .batch(C.DATASET_BATCH_SIZE, drop_last_batch=True)
     )
 
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    filepath = os.path.join(OUTPUT_DIR, OUTPUT_NAME)
+    os.makedirs(C.DATASET_OUTPUT_DIR, exist_ok=True)
+    filepath = os.path.join(C.DATASET_OUTPUT_DIR, C.DATASET_OUTPUT_NAME)
     with h5py.File(filepath, "w") as f:
         board_set = f.create_dataset(
             "board",
@@ -122,4 +133,4 @@ def generate_dataset():
 
 
 if __name__ == "__main__":
-    generate_dataset()
+    _generate_dataset()

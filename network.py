@@ -4,7 +4,7 @@ import torch
 from torch import nn
 
 
-class ChessNetwork(nn.Module):
+class ChessNet(nn.Module):
     def __init__(self):
         super().__init__()
         self.fc = nn.Sequential(
@@ -21,4 +21,4 @@ class ChessNetwork(nn.Module):
 
     @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.fc(x)
+        return self.fc(x).squeeze(-1)
