@@ -6,7 +6,7 @@ import chess
 import h5py
 import numpy as np
 from datasets import load_dataset
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Sampler
 from tqdm import tqdm
 
 from translation import *
@@ -14,15 +14,66 @@ from translation import *
 OUTPUT_DIR = "data"
 OUTPUT_NAME = "dataset.h5"
 
-
 BATCH_SIZE = 4096
 MAX_ITEMS = 4096 * 4096
+
+
+class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+    def __init__(self, filepath: Path) -> None:
+        super().__init__()
+
+        self.filepath = filepath
+        self.h5file = None
+
+        with h5py.File(filepath, "r") as f:
+            self.length = f["board"].shape[0]  # pyright: ignore
+
+    def _open_file(self):
+        self.h5file = h5py.File(self.filepath, "r")
+
+    @override
+    def __getitem__(self, idxs):
+        if self.h5file is None:
+            self._open_file()
+
+        board_tensor = torch.from_numpy(self.h5file["board"][idxs]).to(torch.float32)  # pyright: ignore
+        win_vector_tensor = torch.from_numpy(self.h5file["win_vector"][idxs])  # pyright: ignore
+
+        return board_tensor, win_vector_tensor
+
+    def __len__(self):
+        return self.length
+
+
+class ChunkBatchSampler(Sampler):
+    def __init__(
+        self, dataset, batch_size: int = BATCH_SIZE, shuffle: bool = False
+    ) -> None:
+        super().__init__()
+        self.dataset = dataset
+        self.shuffle = shuffle
+        self.batch_size = batch_size
+
+    @override
+    def __iter__(self):
+        batches = len(self)
+        num_elms = len(self.dataset)
+
+        iter_list = torch.randperm(batches).tolist() if self.shuffle else range(batches)
+        for idx in iter_list:
+            s = int(idx) * self.batch_size
+            yield slice(s, min(s + self.batch_size, num_elms))
+
+    def __len__(self):
+        return (len(self.dataset) + self.batch_size - 1) // self.batch_size
 
 
 def generate_dataset():
     raw = (
         load_dataset("mateuszgrzyb/lichess-stockfish-normalized", split="train")
         .select(range(MAX_ITEMS))
+        .shuffle(seed=67)
+        .flatten_indices()
         .batch(BATCH_SIZE, drop_last_batch=True)
     )
 
@@ -68,33 +119,6 @@ def generate_dataset():
             board_set[-count:] = board_short_tensors
             win_vector_set.resize(win_vector_set.shape[0] + count, axis=0)
             win_vector_set[-count:] = vectors
-
-
-class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
-    def __init__(self, filepath: Path) -> None:
-        super().__init__()
-
-        self.filepath = filepath
-        self.h5file = None
-
-        with h5py.File(filepath, "r") as f:
-            self.length = f["board"].shape[0]  # pyright: ignore
-
-    def _open_file(self):
-        self.h5file = h5py.File(self.filepath, "r")
-
-    @override
-    def __getitem__(self, idxs):
-        if self.h5file is None:
-            self._open_file()
-
-        board_tensor = torch.from_numpy(self.h5file["board"][idxs]).to(torch.float32)  # pyright: ignore
-        win_vector_tensor = torch.from_numpy(self.h5file["win_vector"][idxs])  # pyright: ignore
-
-        return board_tensor, win_vector_tensor
-
-    def __len__(self):
-        return self.length
 
 
 if __name__ == "__main__":
