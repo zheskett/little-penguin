@@ -4,6 +4,10 @@ data/
 # Networks
 networks/
 
+run.py
+log.txt
+*.pgn
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

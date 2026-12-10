@@ -82,9 +82,9 @@ class ChunkBatchSampler(Sampler):
 def _generate_dataset():
     raw = (
         load_dataset("mateuszgrzyb/lichess-stockfish-normalized", split="train")
-        .select(range(C.DATASET_BATCH_SIZE))
+        .select(range(C.MAX_DATASET_SIZE))
         .shuffle(seed=67)
-        .flatten_indices()
+        .flatten_indices(num_proc=7)
         .batch(C.DATASET_BATCH_SIZE, drop_last_batch=True)
     )
 
@@ -116,12 +116,13 @@ def _generate_dataset():
             mates: list[int | None] = batch.get("mate") or []
             count = len(fens)
 
-            boards = [auto_swap_board(chess.Board(fen)) for fen in fens]
+            raw_boards = [chess.Board(fen) for fen in fens]
             vectors = np.fromiter(
-                map(to_win_vector, cps, mates, (b.turn for b in boards)),
+                map(to_win_vector, cps, mates, (b.turn for b in raw_boards)),
                 dtype=np.float32,
                 count=count,
             )
+            boards = [auto_swap_board(b) for b in raw_boards]
             board_short_tensors = np.fromiter(
                 map(board_to_np, boards), dtype=(np.uint8, (12, 8, 8)), count=count
             )
