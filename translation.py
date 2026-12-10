@@ -3,7 +3,7 @@ import math
 import chess
 import numpy as np
 import torch
-from chess import Board
+from chess import Board, Move
 
 
 def auto_swap_board(board: Board) -> Board:
@@ -39,3 +39,11 @@ def to_win_vector(
     cp = max(-10000, min(10000, cp))
     # https://lichess.org/page/accuracy
     return np.float32(2.0 / (1.0 + math.exp(-0.00368208 * cp)) - 1.0)
+
+
+def mirror_move(move: Move):
+    return Move(
+        chess.square_mirror(move.from_square),
+        chess.square_mirror(move.to_square),
+        promotion=move.promotion,
+    )

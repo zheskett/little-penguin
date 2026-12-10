@@ -3,13 +3,13 @@ import torch
 from chess import Board, Move
 
 from network import ChessNet
-from translation import auto_swap_board, board_to_tensor
+from translation import board_to_tensor, mirror_move
 
 
 def get_move(board: Board, network: ChessNet, device: torch.device) -> Move:
-    was_black = not board.turn
-    auto_swap_board(board)
-    legal_moves = board.legal_moves
+    mirrored = not board.turn
+    work_board = board.mirror() if mirrored else board
+    legal_moves = work_board.legal_moves
     count = legal_moves.count()
     if count == 0:
         return Move.null()
@@ -18,28 +18,20 @@ def get_move(board: Board, network: ChessNet, device: torch.device) -> Move:
     legal_move_list = list(legal_moves)
     draw_mask = torch.zeros(count, dtype=torch.bool, device=device)
     for i, move in enumerate(legal_move_list):
-        board.push(move)
-        if board.is_checkmate():
-            board.pop()
-            if was_black:
-                return Move(
-                    chess.square_mirror(move.from_square),
-                    chess.square_mirror(move.to_square),
-                    promotion=move.promotion,
-                )
+        work_board.push(move)
+
+        if work_board.is_checkmate():
+            work_board.pop()
+            if mirrored:
+                return mirror_move(move)
             return move
 
-        if (
-            board.is_stalemate()
-            or board.is_insufficient_material()
-            or board.can_claim_threefold_repetition()
-            or board.can_claim_fifty_moves()
-        ):
+        if _is_draw(move, work_board, board, mirrored):
             draw_mask[i] = True
 
-        # Need to mirror again to be one white side
-        batch_tensor[i] = board_to_tensor(board.mirror()).to(device)
-        board.pop()
+        # Need to mirror again to be on white side
+        batch_tensor[i] = board_to_tensor(work_board.mirror()).to(device)
+        work_board.pop()
 
     with torch.no_grad():
         res_tensor = network(batch_tensor)
@@ -48,10 +40,29 @@ def get_move(board: Board, network: ChessNet, device: torch.device) -> Move:
     min_pos = int(torch.argmin(res_tensor).item())
     best_move = legal_move_list[min_pos]
 
-    if was_black:
-        return Move(
-            chess.square_mirror(best_move.from_square),
-            chess.square_mirror(best_move.to_square),
-            promotion=best_move.promotion,
-        )
+    if mirrored:
+        return mirror_move(best_move)
     return best_move
+
+
+def _is_draw(move: Move, work_board: Board, orig_board: Board, mirrored: bool):
+    is_draw = (
+        work_board.is_stalemate()
+        or work_board.is_insufficient_material()
+        or work_board.can_claim_fifty_moves()
+    )
+    if not is_draw:
+        # Need to test on original board instead of mirrored board to repetitions
+        if mirrored:
+            orig_move = Move(
+                chess.square_mirror(move.from_square),
+                chess.square_mirror(move.to_square),
+                promotion=move.promotion,
+            )
+            orig_board.push(orig_move)
+            is_draw = orig_board.can_claim_threefold_repetition()
+            orig_board.pop()
+        else:
+            is_draw = work_board.can_claim_threefold_repetition()
+
+    return is_draw

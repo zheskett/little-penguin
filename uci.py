@@ -32,7 +32,7 @@ def position_cmd(tokens: list[str], board: Board):
         offset = 1
     elif tokens[0] == "fen":
         fen = " ".join(tokens[1:7])
-        board.set_board_fen(fen)
+        board.set_fen(fen)
         offset = 7
 
     if offset >= len(tokens):
