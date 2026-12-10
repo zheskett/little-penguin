@@ -3,7 +3,7 @@ import math
 import chess
 import numpy as np
 import torch
-from chess import Board, Move
+from chess import WHITE, Board, Color, Move
 
 
 def auto_swap_board(board: Board) -> Board:
@@ -13,19 +13,19 @@ def auto_swap_board(board: Board) -> Board:
     return board
 
 
-def board_to_tensor(board: Board) -> torch.Tensor:
-    """Assumes board is oriented the way the model expects it to be (white's turn)"""
+def board_to_tensor(board: Board, turn: Color) -> torch.Tensor:
+    """Re-orients to be from white's perspective always"""
 
     x = torch.zeros(12, 8, 8, dtype=torch.float32)
     for sq, p in board.piece_map().items():
-        channel = (p.piece_type - 1) + ((not p.color) * 6)
+        channel = (p.piece_type - 1) + ((p.color != turn) * 6)
         x[channel, chess.square_rank(sq), chess.square_file(sq)] = 1.0
 
-    return x
+    return x if turn else x.flip(1)
 
 
 def board_to_np(board: Board) -> np.ndarray:
-    return board_to_tensor(board).to(torch.uint8).numpy()
+    return board_to_tensor(board, WHITE).to(torch.uint8).numpy()
 
 
 def to_win_vector(

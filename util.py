@@ -1,6 +1,10 @@
-from typing import Any
+from typing import Protocol, Self
 
 import torch
+
+
+class SupportsNeg(Protocol):
+    def __neg__(self) -> Self: ...
 
 
 def get_device_name() -> str:
@@ -13,5 +17,5 @@ def get_device_name() -> str:
     return dev_name
 
 
-def identity_fn(x: Any) -> Any:
-    return x
+def auto_inv[T: SupportsNeg](x: T, inv: bool) -> T:
+    return -x if inv else x
