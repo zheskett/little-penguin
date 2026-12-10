@@ -1,68 +1,54 @@
-import chess
 import torch
 from chess import Board, Move
 
 from network import ChessNet
-from translation import board_to_tensor, mirror_move
+from translation import board_to_tensor
 
 
 def get_move(board: Board, network: ChessNet, device: torch.device) -> Move:
-    mirrored = not board.turn
-    work_board = board.mirror() if mirrored else board
-    legal_moves = work_board.legal_moves
+    legal_moves = board.legal_moves
     count = legal_moves.count()
     if count == 0:
         return Move.null()
 
-    batch_tensor = torch.empty(count, 12, 8, 8, device=device, dtype=torch.float32)
+    batch_tensor = torch.empty(count, 12, 8, 8, dtype=torch.float32)
+    draw_mask: list[int] = []
     legal_move_list = list(legal_moves)
-    draw_mask = torch.zeros(count, dtype=torch.bool, device=device)
     for i, move in enumerate(legal_move_list):
-        work_board.push(move)
+        board.push(move)
 
-        if work_board.is_checkmate():
-            work_board.pop()
-            if mirrored:
-                return mirror_move(move)
+        # Short circuits at check to avoid overcalculation
+        if board.is_check() and board.is_checkmate():
+            board.pop()
             return move
 
-        if _is_draw(move, work_board, board, mirrored):
-            draw_mask[i] = True
+        if _is_draw(move, board):
+            draw_mask.append(i)
 
-        # Need to mirror again to be on white side
-        batch_tensor[i] = board_to_tensor(work_board.mirror()).to(device)
-        work_board.pop()
+        board_tensor = board_to_tensor(board)
+        if not board.turn:
+            # Swap colors, then flip board
+            board_tensor = board_tensor.roll(6, dims=0).flip(1)
 
-    with torch.no_grad():
-        res_tensor = network(batch_tensor)
+        batch_tensor[i] = board_tensor
+        board.pop()
 
-    res_tensor[draw_mask] = 0.0
+    with torch.inference_mode():
+        res_tensor = network(batch_tensor.to(device))
+
+    if len(draw_mask) > 0:
+        res_tensor[draw_mask] = 0.0
+
     min_pos = int(torch.argmin(res_tensor).item())
     best_move = legal_move_list[min_pos]
 
-    if mirrored:
-        return mirror_move(best_move)
     return best_move
 
 
-def _is_draw(move: Move, work_board: Board, orig_board: Board, mirrored: bool):
-    is_draw = (
-        work_board.is_stalemate()
-        or work_board.is_insufficient_material()
-        or work_board.can_claim_fifty_moves()
+def _is_draw(move: Move, board: Board):
+    return (
+        board.is_stalemate()
+        or board.is_insufficient_material()
+        or board.can_claim_fifty_moves()
+        or board.can_claim_threefold_repetition()
     )
-    if not is_draw:
-        # Need to test on original board instead of mirrored board to repetitions
-        if mirrored:
-            orig_move = Move(
-                chess.square_mirror(move.from_square),
-                chess.square_mirror(move.to_square),
-                promotion=move.promotion,
-            )
-            orig_board.push(orig_move)
-            is_draw = orig_board.can_claim_threefold_repetition()
-            orig_board.pop()
-        else:
-            is_draw = work_board.can_claim_threefold_repetition()
-
-    return is_draw
