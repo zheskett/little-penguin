@@ -121,7 +121,7 @@ def train_loop(
 
 
 def loss_fn(pred, target):
-    return nn.functional.mse_loss(pred, target)
+    return nn.functional.binary_cross_entropy_with_logits(pred, target)
 
 
 if __name__ == "__main__":

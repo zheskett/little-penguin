@@ -33,12 +33,12 @@ def to_win_vector(
 ) -> np.float32:
     if mate is not None:
         mate = mate * (1 if turn else -1)
-        return np.sign(mate, dtype=np.float32)
+        return np.float32(1.0 if mate > 0 else 0.0)
 
     cp = (cp or 0) * (1 if turn else -1)
     cp = max(-10000, min(10000, cp))
     # https://lichess.org/page/accuracy
-    return np.float32(2.0 / (1.0 + math.exp(-0.00368208 * cp)) - 1.0)
+    return np.float32(1.0 / (1.0 + math.exp(-0.00368208 * cp)))
 
 
 def mirror_move(move: Move):

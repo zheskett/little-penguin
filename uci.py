@@ -60,28 +60,33 @@ def uci_loop():
     board = Board()
 
     while True:
-        tokens = sys.stdin.readline().strip().split()
-        if len(tokens) == 0:
-            continue
+        try:
+            tokens = sys.stdin.readline().strip().split()
+            if len(tokens) == 0:
+                continue
 
-        cmd = tokens[0]
-        tokens = tokens[1:]
+            cmd = tokens[0]
+            tokens = tokens[1:]
 
-        if cmd == "uci":
-            send_uci("id name Little Penguin")
-            send_uci("id author Zachary Heskett")
-            send_uci("uciok")
+            if cmd == "uci":
+                send_uci("id name little penguin")
+                send_uci("id author zachary heskett")
+                send_uci("uciok")
 
-        elif cmd == "quit":
-            return
-        elif cmd == "isready":
-            send_uci("readyok")
-        elif cmd == "ucinewgame":
-            board.reset()
-        elif cmd == "position":
-            position_cmd(tokens, board)
-        elif cmd == "go":
-            send_uci(f"bestmove {get_move(board, network, device).uci()}")
+            elif cmd == "quit":
+                return
+            elif cmd == "isready":
+                send_uci("readyok")
+            elif cmd == "ucinewgame":
+                board.reset()
+            elif cmd == "position":
+                position_cmd(tokens, board)
+            elif cmd == "go":
+                send_uci(f"bestmove {get_move(board, network, device, C.DEPTH).uci()}")
+        except Exception as e:  # noqa: BLE001
+            with open("error_log.txt", "a") as f:
+                f.write(f"{e.with_traceback(None)}\n")
+                f.flush()
 
 
 if __name__ == "__main__":

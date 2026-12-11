@@ -5,7 +5,7 @@ data/
 networks/
 
 run.py
-log.txt
+*log.txt
 *.pgn
 
 # Byte-compiled / optimized / DLL files

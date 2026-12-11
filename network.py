@@ -8,15 +8,19 @@ class ChessNet(nn.Module):
     def __init__(self):
         super().__init__()
         self.fc = nn.Sequential(
-            nn.Conv2d(12, 32, 3, padding=1),
-            nn.ReLU(),
-            nn.Conv2d(32, 64, 3, padding=1),
-            nn.ReLU(),
+            nn.Conv2d(12, 64, 3, padding=1, bias=False),
+            nn.BatchNorm2d(64),
+            nn.SiLU(),
+            nn.Conv2d(64, 128, 3, padding=1, bias=False),
+            nn.BatchNorm2d(128),
+            nn.SiLU(),
+            nn.Conv2d(128, 32, 1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.SiLU(),
             nn.Flatten(),
-            nn.Linear(64 * 8 * 8, 256),
-            nn.ReLU(),
-            nn.Linear(256, 1),
-            nn.Tanh(),
+            nn.Linear(32 * 8 * 8, 128),
+            nn.SiLU(),
+            nn.Linear(128, 1),
         )
 
     @override
