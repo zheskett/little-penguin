@@ -65,14 +65,14 @@ impl Shape for FilledRect {
 fn side_to_color(side: &Side) -> Color {
     match side {
         Side::White => Color::White,
-        Side::Black => Color::Black,
+        Side::Black => Color::Rgb(45, 40, 40),
     }
 }
 
 fn square_to_color(square: Square) -> Color {
     match (square.idx().0 + square.idx().1) % 2 {
-        0 => Color::Blue,
-        _ => Color::LightBlue,
+        0 => Color::Rgb(85, 40, 5),
+        _ => Color::Rgb(180, 145, 120),
     }
 }
 
