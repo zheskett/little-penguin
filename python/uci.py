@@ -3,10 +3,9 @@
 import os
 import sys
 
+import config as C
 import torch
 from chess import Board
-
-import config as C
 from engine import get_move
 from network import ChessNet
 from util import get_device_name
@@ -52,7 +51,8 @@ def position_cmd(tokens: list[str], board: Board):
 def uci_loop():
     device = torch.device(get_device_name())
     network = ChessNet().to(device)
-    network_path = os.path.join(C.NETWORK_OUTPUT_DIR, C.NETWORK_OUTPUT_NAME)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    network_path = os.path.join(base_dir, C.NETWORK_OUTPUT_DIR, C.NETWORK_OUTPUT_NAME)
     network.load_state_dict(
         torch.load(network_path, map_location=device, weights_only=True)
     )
