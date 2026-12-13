@@ -10,7 +10,7 @@ pub const BB_RANKS: [BitBoard; 8] = [
     0xFF << (4 << 3),
     0xFF << (5 << 3),
     0xFF << (6 << 3),
-    0xF4 << (7 << 3),
+    0xFF << (7 << 3),
 ];
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -32,6 +32,22 @@ impl Board {
 
     pub fn reset_positions(&mut self) {
         self.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
+        self.pieces[PieceType::Knight as usize] = Square::parse('b', '1').to_bb()
+            | Square::parse('g', '1').to_bb()
+            | Square::parse('b', '8').to_bb()
+            | Square::parse('g', '8').to_bb();
+        self.pieces[PieceType::Bishop as usize] = Square::parse('c', '1').to_bb()
+            | Square::parse('f', '1').to_bb()
+            | Square::parse('c', '8').to_bb()
+            | Square::parse('f', '8').to_bb();
+        self.pieces[PieceType::Rook as usize] = Square::parse('a', '1').to_bb()
+            | Square::parse('h', '1').to_bb()
+            | Square::parse('a', '8').to_bb()
+            | Square::parse('h', '8').to_bb();
+        self.pieces[PieceType::Queen as usize] =
+            Square::parse('d', '1').to_bb() | Square::parse('d', '8').to_bb();
+        self.pieces[PieceType::King as usize] =
+            Square::parse('e', '1').to_bb() | Square::parse('e', '8').to_bb();
 
         self.occupied[0] = BB_RANKS[0] | BB_RANKS[1];
         self.occupied[1] = BB_RANKS[6] | BB_RANKS[7];
@@ -39,7 +55,7 @@ impl Board {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub struct Square(u8);
+pub struct Square(pub u8);
 
 impl Square {
     pub const fn to_bb(self) -> BitBoard {
@@ -53,9 +69,25 @@ impl Square {
     }
 
     pub const fn idx(self) -> (u8, u8) {
-        let file = self.0 >> 3;
-        let rank = self.0 % 8;
+        let file = self.0 % 8;
+        let rank = self.0 >> 3;
         (file, rank)
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..64).map(Square)
+    }
+
+    pub fn from_bb(mut bb: BitBoard) -> impl Iterator<Item = Self> {
+        std::iter::from_fn(move || {
+            if bb == 0 {
+                return None;
+            }
+
+            let square = Self(bb.trailing_zeros() as u8);
+            bb &= bb - 1;
+            Some(square)
+        })
     }
 }
 

@@ -5,7 +5,10 @@ use ratatui::{
     widgets::canvas::Canvas,
 };
 
-use crate::{board::Board, pieces::Side, tui::TuiPiece};
+use crate::{
+    board::Board,
+    tui::{TUI_X_BOUNDS, TUI_Y_BOUNDS},
+};
 
 pub fn app(terminal: &mut DefaultTerminal) -> std::io::Result<()> {
     loop {
@@ -29,16 +32,16 @@ fn render_canvas(frame: &mut Frame, area: Rect) {
     let board = Board::new();
 
     let canvas = Canvas::default()
-        .x_bounds([-120.0, 120.0])
-        .y_bounds([-60.0, 60.0])
-        .marker(Marker::Octant)
+        .x_bounds([0.0, TUI_X_BOUNDS])
+        .y_bounds([0.0, TUI_Y_BOUNDS])
+        .marker(Marker::Block)
         .paint(|ctx| {
-            for i in 0..8 {
-                ctx.draw(&TuiPiece {
-                    class: i.into(),
-                    side: Side::Black,
-                    coords: (0.0, ((i * 13) as f64 - 55.0)),
-                });
+            ctx.draw(&board);
+            ctx.marker(Marker::Octant);
+
+            let tui_pieces = board.to_tui_pieces();
+            for tp in tui_pieces {
+                ctx.draw(&tp);
             }
         });
 

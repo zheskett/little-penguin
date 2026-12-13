@@ -1,6 +1,6 @@
-use crate::board::Square;
+use crate::board::{Board, Square};
 use crate::pieces::{PieceType, Side};
-use crate::tui::TuiPiece;
+use crate::tui::{TUI_SQUARE_SIZE, TuiPiece};
 
 use ratatui::style::Color;
 
@@ -26,6 +26,42 @@ impl Shape for TuiPiece {
     }
 }
 
+impl Shape for Board {
+    fn draw(&self, painter: &mut Painter) {
+        for sq in Square::all() {
+            FilledRect {
+                xy: sq.to_coords().0,
+                wh: (TUI_SQUARE_SIZE, TUI_SQUARE_SIZE),
+                color: square_to_color(sq),
+            }
+            .draw(painter);
+        }
+    }
+}
+
+struct FilledRect {
+    xy: (f64, f64),
+    wh: (f64, f64),
+    color: Color,
+}
+
+impl Shape for FilledRect {
+    fn draw(&self, painter: &mut Painter) {
+        let Some((x1, y1)) = painter.get_point(self.xy.0, self.xy.1) else {
+            return;
+        };
+        let Some((x2, y2)) = painter.get_point(self.xy.0 + self.wh.0, self.xy.1 + self.wh.1) else {
+            return;
+        };
+
+        for y in (y2..y1).rev() {
+            for x in x1..x2 {
+                painter.paint(x, y, self.color);
+            }
+        }
+    }
+}
+
 fn side_to_color(side: &Side) -> Color {
     match side {
         Side::White => Color::White,
@@ -33,8 +69,11 @@ fn side_to_color(side: &Side) -> Color {
     }
 }
 
-fn square_to_piece_coord(square: Square) -> f64 {
-    let (file, rank) = square.idx();
+fn square_to_color(square: Square) -> Color {
+    match (square.idx().0 + square.idx().1) % 2 {
+        0 => Color::Blue,
+        _ => Color::LightBlue,
+    }
 }
 
 const PAWN_COORDS: [(f64, f64); 544] = [
