@@ -2,7 +2,8 @@
 data/
 
 # Networks
-networks/
+*.pt
+!penguin.pt
 
 run.py
 *log.txt
