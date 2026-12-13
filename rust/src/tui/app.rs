@@ -5,7 +5,7 @@ use ratatui::{
     widgets::canvas::Canvas,
 };
 
-use crate::{pieces::Side, tui::TuiPiece};
+use crate::{board::Board, pieces::Side, tui::TuiPiece};
 
 pub fn app(terminal: &mut DefaultTerminal) -> std::io::Result<()> {
     loop {
@@ -26,6 +26,8 @@ fn render(frame: &mut Frame) {
 }
 
 fn render_canvas(frame: &mut Frame, area: Rect) {
+    let board = Board::new();
+
     let canvas = Canvas::default()
         .x_bounds([-120.0, 120.0])
         .y_bounds([-60.0, 60.0])
@@ -34,7 +36,7 @@ fn render_canvas(frame: &mut Frame, area: Rect) {
             for i in 0..8 {
                 ctx.draw(&TuiPiece {
                     class: i.into(),
-                    side: Side::default(),
+                    side: Side::Black,
                     coords: (0.0, ((i * 13) as f64 - 55.0)),
                 });
             }

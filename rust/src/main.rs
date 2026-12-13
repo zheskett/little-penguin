@@ -1,3 +1,4 @@
+mod board;
 mod pieces;
 mod tui;
 mod uci;

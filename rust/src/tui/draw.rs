@@ -1,3 +1,4 @@
+use crate::board::Square;
 use crate::pieces::{PieceType, Side};
 use crate::tui::TuiPiece;
 
@@ -28,11 +29,15 @@ impl Shape for TuiPiece {
 fn side_to_color(side: &Side) -> Color {
     match side {
         Side::White => Color::White,
-        Side::Black => Color::DarkGray,
+        Side::Black => Color::Black,
     }
 }
 
-static PAWN_COORDS: [(f64, f64); 544] = [
+fn square_to_piece_coord(square: Square) -> f64 {
+    let (file, rank) = square.idx();
+}
+
+const PAWN_COORDS: [(f64, f64); 544] = [
     (1.0, 0.0),
     (1.25, 0.0),
     (1.5, 0.0),
@@ -579,7 +584,7 @@ static PAWN_COORDS: [(f64, f64); 544] = [
     (5.75, 7.75),
 ];
 
-static KNIGHT_COORDS: [(f64, f64); 688] = [
+const KNIGHT_COORDS: [(f64, f64); 688] = [
     (1.0, 0.0),
     (1.25, 0.0),
     (1.5, 0.0),
@@ -1270,7 +1275,7 @@ static KNIGHT_COORDS: [(f64, f64); 688] = [
     (4.75, 8.75),
 ];
 
-static BISHOP_COORDS: [(f64, f64); 416] = [
+const BISHOP_COORDS: [(f64, f64); 416] = [
     (2.0, 0.0),
     (2.25, 0.0),
     (2.5, 0.0),
@@ -1689,7 +1694,7 @@ static BISHOP_COORDS: [(f64, f64); 416] = [
     (4.75, 8.75),
 ];
 
-static ROOK_COORDS: [(f64, f64); 736] = [
+const ROOK_COORDS: [(f64, f64); 736] = [
     (1.0, 0.0),
     (1.25, 0.0),
     (1.5, 0.0),
@@ -2428,7 +2433,7 @@ static ROOK_COORDS: [(f64, f64); 736] = [
     (7.75, 7.75),
 ];
 
-static QUEEN_COORDS: [(f64, f64); 624] = [
+const QUEEN_COORDS: [(f64, f64); 624] = [
     (1.0, 0.0),
     (1.25, 0.0),
     (1.5, 0.0),
@@ -3055,7 +3060,7 @@ static QUEEN_COORDS: [(f64, f64); 624] = [
     (8.75, 8.75),
 ];
 
-static KING_COORDS: [(f64, f64); 592] = [
+const KING_COORDS: [(f64, f64); 592] = [
     (1.0, 0.0),
     (1.25, 0.0),
     (1.5, 0.0),

@@ -1,9 +1,8 @@
 import math
 
+import config as C
 import torch
 from chess import Board, Move
-
-import config as C
 from network import ChessNet
 from translation import board_to_tensor
 from util import auto_inv
