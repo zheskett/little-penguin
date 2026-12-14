@@ -65,7 +65,7 @@ impl Square {
     pub const fn parse(file: char, rank: char) -> Self {
         let f = file as u8 - b'a';
         let r = rank as u8 - b'1';
-        Self(r << 3 | f)
+        Self::from_idx((f, r))
     }
 
     pub const fn idx(self) -> (u8, u8) {
@@ -74,8 +74,8 @@ impl Square {
         (file, rank)
     }
 
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..64).map(Square)
+    pub const fn from_idx(idx: (u8, u8)) -> Self {
+        Self(idx.1 << 3 | idx.0)
     }
 
     pub fn from_bb(mut bb: BitBoard) -> impl Iterator<Item = Self> {

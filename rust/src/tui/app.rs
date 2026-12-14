@@ -1,3 +1,5 @@
+use std::cmp::min;
+
 use ratatui::{
     DefaultTerminal, Frame,
     layout::{Constraint, Layout, Rect},
@@ -7,7 +9,7 @@ use ratatui::{
 
 use crate::{
     board::Board,
-    tui::{TUI_X_BOUNDS, TUI_Y_BOUNDS},
+    tui::{TUI_BOARD_SIZE, TuiConfig, draw::draw_board_bg},
 };
 
 pub fn app(terminal: &mut DefaultTerminal) -> std::io::Result<()> {
@@ -25,25 +27,44 @@ fn render(frame: &mut Frame) {
     let [main] = frame.area().layout(&vertical);
     let [area] = main.layout(&horizontal);
 
-    render_canvas(frame, area);
+    let config = calc_config(area);
+
+    render_canvas(frame, &config, Board::new());
+    draw_board_bg(frame.buffer_mut(), &config);
 }
 
-fn render_canvas(frame: &mut Frame, area: Rect) {
-    let board = Board::new();
+fn calc_config(area: Rect) -> TuiConfig {
+    let y_cells = min(area.height, area.width / 2);
+    let x_cells = y_cells * 2;
+
+    let cell_area = Rect {
+        x: area.x + (area.width - x_cells) / 2,
+        y: area.y + (area.height - y_cells) / 2,
+        width: x_cells,
+        height: y_cells,
+    };
+    let octant_size = TUI_BOARD_SIZE / (x_cells as f64 * 2.0);
+
+    TuiConfig {
+        cell_area,
+        octant_size,
+    }
+}
+
+fn render_canvas(frame: &mut Frame, config: &TuiConfig, board: Board) {
+    let half_octant = config.octant_size / 2.0;
+    let bounds = [half_octant, TUI_BOARD_SIZE - half_octant];
 
     let canvas = Canvas::default()
-        .x_bounds([0.0, TUI_X_BOUNDS])
-        .y_bounds([0.0, TUI_Y_BOUNDS])
-        .marker(Marker::Block)
+        .x_bounds(bounds)
+        .y_bounds(bounds)
+        .marker(Marker::Braille)
         .paint(|ctx| {
-            ctx.draw(&board);
-            ctx.marker(Marker::Octant);
-
             let tui_pieces = board.to_tui_pieces();
             for tp in tui_pieces {
                 ctx.draw(&tp);
             }
         });
 
-    frame.render_widget(canvas, area);
+    frame.render_widget(canvas, config.cell_area);
 }

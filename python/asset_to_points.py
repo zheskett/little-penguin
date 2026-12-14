@@ -31,7 +31,7 @@ def convert(path: Path):
             continue
 
         if pt[1] != ct_pt[1] or pt[0] > ct_pt[0] + on_line + 1:
-            line_list.append((ct_pt, (ct_pt[0] + on_line + 1, ct_pt[1])))
+            line_list.append((ct_pt, (ct_pt[0] + on_line + 1, ct_pt[1] + 1)))
             ct_pt = pt
             on_line = 0
             continue
@@ -39,15 +39,8 @@ def convert(path: Path):
         on_line += 1
 
     if ct_pt is not None:
-        line_list.append((ct_pt, (ct_pt[0] + on_line + 1, ct_pt[1])))
+        line_list.append((ct_pt, (ct_pt[0] + on_line + 1, ct_pt[1] + 1)))
         ct_pt = None
-
-    new_line_list = []
-    for l in line_list:
-        for x in range(4):
-            new_line_list.append(
-                ((l[0][0], l[0][1] + (x / 4.0)), ((l[1][0], l[1][1] + (x / 4.0))))
-            )
 
     new_pt_list = []
     for p in point_list:
@@ -56,8 +49,16 @@ def convert(path: Path):
                 new_pt_list.append((p[0] + x / 4.0, p[1] + y / 4.0))
 
     with open("../output_log.txt", "w") as f:
-        f.write(f"static PAWN_COORDS: [(f64, f64); {len(new_pt_list)}] = [")
-        f.writelines(f"({p[0] / 1.0}, {p[1] / 1.0})," for p in new_pt_list)
+        # f.write(f"static PAWN_COORDS: [(f64, f64); {len(new_pt_list)}] = [")
+        # f.writelines(f"({p[0] / 1.0}, {p[1] / 1.0})," for p in new_pt_list)
+        # f.write("];")
+        # f.flush()
+
+        f.write(f"const PIECE_COORDS: [((f64, f64), (f64, f64)); {len(line_list)}] = [")
+        f.writelines(
+            f"(({l[0][0] / 1.0},{l[0][1] / 1.0}),({l[1][0] / 1.0},{l[1][1] / 1.0})),"
+            for l in line_list
+        )
         f.write("];")
         f.flush()
 
