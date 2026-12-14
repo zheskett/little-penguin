@@ -47,8 +47,8 @@ pub fn draw_board_bg(buffer: &mut Buffer, config: &TuiConfig) {
 
             for octant in 0..8 {
                 let x = ((octant % 2 + area_x * 2) as f64 + 0.5) * config.octant_size;
-                let y =
-                    TUI_BOARD_SIZE - ((octant / 2 + area_y * 4) as f64 + 0.5) * config.octant_size;
+                let y = TUI_BOARD_SIZE
+                    - ((octant / 2 + area_y * 4) as f64 + 0.5) * config.octant_size;
                 let Some(sq) = xy_to_square((x, y)) else {
                     continue;
                 };
@@ -99,7 +99,9 @@ impl Shape for FilledRect {
         let Some((x1, y1)) = painter.get_point(self.xy.0, self.xy.1) else {
             return;
         };
-        let Some((x2, y2)) = painter.get_point(self.xy.0 + self.wh.0, self.xy.1 + self.wh.1) else {
+        let Some((x2, y2)) =
+            painter.get_point(self.xy.0 + self.wh.0, self.xy.1 + self.wh.1)
+        else {
             return;
         };
 
