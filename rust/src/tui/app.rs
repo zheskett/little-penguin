@@ -58,7 +58,7 @@ fn render_canvas(frame: &mut Frame, config: &TuiConfig, board: Board) {
     let canvas = Canvas::default()
         .x_bounds(bounds)
         .y_bounds(bounds)
-        .marker(Marker::Braille)
+        .marker(Marker::Octant)
         .paint(|ctx| {
             let tui_pieces = board.to_tui_pieces();
             for tp in tui_pieces {
