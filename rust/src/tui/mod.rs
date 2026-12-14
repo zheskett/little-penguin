@@ -18,17 +18,19 @@ pub type PointPair = ((f64, f64), (f64, f64));
 pub struct TuiConfig {
     cell_area: Rect,
     octant_size: f64,
+    flipped: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TuiPiece {
     pub class: PieceType,
     pub side: Side,
+    pub square: Square,
     pub coords: (f64, f64),
 }
 
 impl Board {
-    pub fn to_tui_pieces(self) -> Vec<TuiPiece> {
+    pub fn to_tui_pieces(self, flipped: bool) -> Vec<TuiPiece> {
         let mut tui_piece_vec = vec![];
         for (side_n, side_bb) in self.occupied.iter().enumerate() {
             for (piece_n, piece_bb) in self.pieces.iter().enumerate() {
@@ -38,11 +40,16 @@ impl Board {
                     _ => Side::Black,
                 };
 
-                for sq in Square::from_bb(side_bb & piece_bb) {
+                for square in Square::from_bb(side_bb & piece_bb) {
+                    let coords = match flipped {
+                        false => square.to_coords().1,
+                        true => Square::flip_coords(square.to_coords().1),
+                    };
                     tui_piece_vec.push(TuiPiece {
                         class,
                         side,
-                        coords: sq.to_coords().1,
+                        square,
+                        coords,
                     });
                 }
             }
@@ -62,6 +69,19 @@ impl Square {
         let diff = (TUI_SQUARE_SIZE - TUI_PIECE_SIZE) / 2.0;
 
         ((x, y), (x + diff, y + diff))
+    }
+
+    pub const fn flip_coords(xy: (f64, f64)) -> (f64, f64) {
+        let file = (xy.0 / TUI_SQUARE_SIZE).floor();
+        let rank = (xy.1 / TUI_SQUARE_SIZE).floor();
+
+        let x_diff = xy.0 - file * TUI_SQUARE_SIZE;
+        let y_diff = xy.1 - rank * TUI_SQUARE_SIZE;
+
+        (
+            (8.0 - file - 1.0) * TUI_SQUARE_SIZE + x_diff,
+            (8.0 - rank - 1.0) * TUI_SQUARE_SIZE + y_diff,
+        )
     }
 }
 

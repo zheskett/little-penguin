@@ -2,10 +2,13 @@ use crate::board::Square;
 use crate::pieces::{PieceType, Side};
 use crate::tui::{PointPair, TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig, TuiPiece};
 
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::style::Color;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Style};
 
 use ratatui::symbols::pixel::OCTANTS;
+use ratatui::widgets::Paragraph;
 use ratatui::widgets::canvas::{Painter, Shape};
 
 impl Shape for TuiPiece {
@@ -74,6 +77,55 @@ pub fn draw_board_bg(buffer: &mut Buffer, config: &TuiConfig) {
                     .set_char(OCTANTS[mask as usize]);
             }
         }
+    }
+}
+
+pub fn draw_rank_file(frame: &mut Frame, config: &TuiConfig) {
+    let bot_layout = Layout::horizontal([Constraint::Ratio(1, 8); 8]);
+    let left_layout = Layout::vertical([Constraint::Ratio(1, 8); 8]);
+    let bot_rects: [Rect; 8] = Rect::new(
+        config.cell_area.x,
+        config.cell_area.y + config.cell_area.height,
+        config.cell_area.width,
+        1,
+    )
+    .layout(&bot_layout);
+    let left_rects: [Rect; 8] = Rect::new(
+        config.cell_area.x - 2,
+        config.cell_area.y,
+        1,
+        config.cell_area.height,
+    )
+    .layout(&left_layout);
+
+    for (i, r) in bot_rects.iter().enumerate() {
+        let x_offset = r.width.saturating_sub(1) / 2;
+        let char_rect = Rect::new(r.x + x_offset, r.y, 1, 1);
+        let id = if !config.flipped {
+            (b'A' + i as u8) as char
+        } else {
+            (b'H' - i as u8) as char
+        };
+
+        frame.render_widget(
+            Paragraph::new(id.to_string()).style(Style::new().bold().green()),
+            char_rect,
+        );
+    }
+
+    for (i, r) in left_rects.iter().enumerate() {
+        let y_offset = r.height.saturating_sub(1) / 2;
+        let char_rect = Rect::new(r.x, r.y + y_offset, 1, 1);
+        let id = if !config.flipped {
+            (b'8' - i as u8) as char
+        } else {
+            (b'1' + i as u8) as char
+        };
+
+        frame.render_widget(
+            Paragraph::new(id.to_string()).style(Style::new().bold().red()),
+            char_rect,
+        );
     }
 }
 
