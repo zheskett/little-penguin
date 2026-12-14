@@ -69,7 +69,7 @@ impl Square {
     }
 
     pub const fn idx(self) -> (u8, u8) {
-        let file = self.0 % 8;
+        let file = self.0 & 7;
         let rank = self.0 >> 3;
         (file, rank)
     }

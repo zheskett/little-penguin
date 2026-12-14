@@ -2,9 +2,9 @@ use std::cmp::min;
 
 use ratatui::{
     DefaultTerminal, Frame,
-    layout::{Constraint, Layout, Rect},
+    layout::{Constraint, Flex, Layout, Rect},
     symbols::Marker,
-    widgets::canvas::Canvas,
+    widgets::{Paragraph, canvas::Canvas},
 };
 
 use crate::{
@@ -22,12 +22,49 @@ pub fn app(terminal: &mut DefaultTerminal) -> std::io::Result<()> {
 }
 
 fn render(frame: &mut Frame) {
-    let vertical = Layout::vertical([Constraint::Percentage(100)]).spacing(1);
-    let horizontal = Layout::horizontal([Constraint::Percentage(100)]).spacing(1);
+    let vertical = Layout::vertical([Constraint::Fill(1)]).vertical_margin(1);
+    let horizontal = Layout::horizontal([Constraint::Fill(1)]).horizontal_margin(2);
     let [main] = frame.area().layout(&vertical);
     let [area] = main.layout(&horizontal);
 
     let config = calc_config(area);
+    let bot_layout = Layout::horizontal([Constraint::Ratio(1, 8); 8]);
+    let left_layout = Layout::vertical([Constraint::Ratio(1, 8); 8]);
+
+    let bot_rects: [Rect; 8] = Rect::new(
+        config.cell_area.x,
+        config.cell_area.y + config.cell_area.height,
+        config.cell_area.width,
+        1,
+    )
+    .layout(&bot_layout);
+    let left_rects: [Rect; 8] = Rect::new(
+        config.cell_area.x - 2,
+        config.cell_area.y,
+        1,
+        config.cell_area.height,
+    )
+    .layout(&left_layout);
+
+    for (i, r) in bot_rects.iter().enumerate() {
+        let x_offset = r.width.saturating_sub(1) / 2;
+        let char_rect = Rect::new(r.x + x_offset, r.y, 1, 1);
+
+        frame.render_widget(
+            Paragraph::new(((b'A' + i as u8) as char).to_string()),
+            char_rect,
+        );
+    }
+
+    for (i, r) in left_rects.iter().enumerate() {
+        let y_offset = r.height.saturating_sub(1) / 2;
+        let char_rect = Rect::new(r.x, r.y + y_offset, 1, 1);
+
+        frame.render_widget(
+            Paragraph::new(((b'1' + i as u8) as char).to_string()),
+            char_rect,
+        );
+    }
 
     render_canvas(frame, &config, Board::new());
     draw_board_bg(frame.buffer_mut(), &config);
