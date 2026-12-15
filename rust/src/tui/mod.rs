@@ -7,6 +7,7 @@ use crate::{
 
 mod app;
 mod draw;
+mod input;
 
 pub const TUI_SQUARE_SIZE: f64 = 13.0;
 pub const TUI_PIECE_SIZE: f64 = 9.0;
@@ -18,7 +19,6 @@ pub type PointPair = ((f64, f64), (f64, f64));
 pub struct TuiConfig {
     cell_area: Rect,
     octant_size: f64,
-    flipped: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -86,6 +86,5 @@ impl Square {
 }
 
 pub fn run() -> color_eyre::Result<()> {
-    ratatui::run(app::app)?;
-    Ok(())
+    ratatui::run(app::app)
 }

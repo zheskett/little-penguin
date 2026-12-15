@@ -1,15 +1,17 @@
 use crate::board::Square;
 use crate::pieces::{PieceType, Side};
-use crate::tui::{PointPair, TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig, TuiPiece};
+use crate::tui::app::AppState;
+use crate::tui::{PointPair, TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiPiece};
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
 
+use ratatui::symbols::Marker;
 use ratatui::symbols::pixel::OCTANTS;
 use ratatui::widgets::Paragraph;
-use ratatui::widgets::canvas::{Painter, Shape};
+use ratatui::widgets::canvas::{Canvas, Painter, Shape};
 
 impl Shape for TuiPiece {
     fn draw(&self, painter: &mut Painter) {
@@ -36,12 +38,45 @@ impl Shape for TuiPiece {
     }
 }
 
-pub fn draw_board_bg(buffer: &mut Buffer, config: &TuiConfig) {
-    for cell_y in config.cell_area.top()..config.cell_area.bottom() {
-        let area_y = (cell_y - config.cell_area.top()) as usize;
+pub fn calc_canvas_config(area: Rect) -> (Rect, f64) {
+    let y_cells = std::cmp::min(area.height, area.width / 2);
+    let x_cells = y_cells * 2;
 
-        for cell_x in config.cell_area.left()..config.cell_area.right() {
-            let area_x = (cell_x - config.cell_area.left()) as usize;
+    let cell_area = Rect {
+        x: area.x + (area.width - x_cells) / 2,
+        y: area.y + (area.height - y_cells) / 2,
+        width: x_cells,
+        height: y_cells,
+    };
+    let octant_size = TUI_BOARD_SIZE / (x_cells as f64 * 2.0);
+
+    (cell_area, octant_size)
+}
+
+pub fn render_canvas(frame: &mut Frame, state: &AppState) {
+    let half_octant = state.config.octant_size / 2.0;
+    let bounds = [half_octant, TUI_BOARD_SIZE - half_octant];
+
+    let canvas = Canvas::default()
+        .x_bounds(bounds)
+        .y_bounds(bounds)
+        .marker(Marker::Octant)
+        .paint(|ctx| {
+            let tui_pieces = state.board.to_tui_pieces(state.flipped);
+            for tp in tui_pieces {
+                ctx.draw(&tp);
+            }
+        });
+
+    frame.render_widget(canvas, state.config.cell_area);
+}
+
+pub fn draw_board_bg(buffer: &mut Buffer, state: &AppState) {
+    for cell_y in state.config.cell_area.top()..state.config.cell_area.bottom() {
+        let area_y = (cell_y - state.config.cell_area.top()) as usize;
+
+        for cell_x in state.config.cell_area.left()..state.config.cell_area.right() {
+            let area_x = (cell_x - state.config.cell_area.left()) as usize;
             let cell = &mut buffer[(cell_x, cell_y)];
 
             let mut mask: u8 = 0;
@@ -49,9 +84,10 @@ pub fn draw_board_bg(buffer: &mut Buffer, config: &TuiConfig) {
             let mut bg_color: Color = Color::Reset;
 
             for octant in 0..8 {
-                let x = ((octant % 2 + area_x * 2) as f64 + 0.5) * config.octant_size;
+                let x =
+                    ((octant % 2 + area_x * 2) as f64 + 0.5) * state.config.octant_size;
                 let y = TUI_BOARD_SIZE
-                    - ((octant / 2 + area_y * 4) as f64 + 0.5) * config.octant_size;
+                    - ((octant / 2 + area_y * 4) as f64 + 0.5) * state.config.octant_size;
                 let Some(sq) = xy_to_square((x, y)) else {
                     continue;
                 };
@@ -80,28 +116,28 @@ pub fn draw_board_bg(buffer: &mut Buffer, config: &TuiConfig) {
     }
 }
 
-pub fn draw_rank_file(frame: &mut Frame, config: &TuiConfig) {
+pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     let bot_layout = Layout::horizontal([Constraint::Ratio(1, 8); 8]);
     let left_layout = Layout::vertical([Constraint::Ratio(1, 8); 8]);
     let bot_rects: [Rect; 8] = Rect::new(
-        config.cell_area.x,
-        config.cell_area.y + config.cell_area.height,
-        config.cell_area.width,
+        state.config.cell_area.x,
+        state.config.cell_area.y + state.config.cell_area.height,
+        state.config.cell_area.width,
         1,
     )
     .layout(&bot_layout);
     let left_rects: [Rect; 8] = Rect::new(
-        config.cell_area.x - 2,
-        config.cell_area.y,
+        state.config.cell_area.x - 2,
+        state.config.cell_area.y,
         1,
-        config.cell_area.height,
+        state.config.cell_area.height,
     )
     .layout(&left_layout);
 
     for (i, r) in bot_rects.iter().enumerate() {
         let x_offset = r.width.saturating_sub(1) / 2;
         let char_rect = Rect::new(r.x + x_offset, r.y, 1, 1);
-        let id = if !config.flipped {
+        let id = if !state.flipped {
             (b'A' + i as u8) as char
         } else {
             (b'H' - i as u8) as char
@@ -116,7 +152,7 @@ pub fn draw_rank_file(frame: &mut Frame, config: &TuiConfig) {
     for (i, r) in left_rects.iter().enumerate() {
         let y_offset = r.height.saturating_sub(1) / 2;
         let char_rect = Rect::new(r.x, r.y + y_offset, 1, 1);
-        let id = if !config.flipped {
+        let id = if !state.flipped {
             (b'8' - i as u8) as char
         } else {
             (b'1' + i as u8) as char
