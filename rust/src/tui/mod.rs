@@ -1,3 +1,6 @@
+use std::io;
+
+use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
 use ratatui::layout::Rect;
 
 use crate::{
@@ -86,5 +89,12 @@ impl Square {
 }
 
 pub fn run() -> color_eyre::Result<()> {
-    ratatui::run(app::app)
+    ratatui::run(|terminal| {
+        crossterm::execute!(io::stdout(), EnableMouseCapture)?;
+        let res = app::app(terminal);
+        let clean = crossterm::execute!(io::stdout(), DisableMouseCapture);
+        res?;
+        clean?;
+        Ok(())
+    })
 }
