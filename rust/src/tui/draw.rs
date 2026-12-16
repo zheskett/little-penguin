@@ -1,7 +1,7 @@
 use crate::board::Square;
 use crate::pieces::{PieceType, Side};
-use crate::tui::app::AppState;
-use crate::tui::{PointPair, TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiPiece};
+use crate::tui::app::{AppState, xy_to_square};
+use crate::tui::{PointPair, TUI_BOARD_SIZE, TuiPiece};
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -12,6 +12,10 @@ use ratatui::symbols::Marker;
 use ratatui::symbols::pixel::OCTANTS;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::canvas::{Canvas, Painter, Shape};
+
+const HOVER_SQUARE_COLOR: Color = Color::Green;
+const SQUARE_0_COLOR: Color = Color::Rgb(85, 40, 5);
+const SQUARE_1_COLOR: Color = Color::Rgb(180, 145, 120);
 
 impl Shape for TuiPiece {
     fn draw(&self, painter: &mut Painter) {
@@ -36,21 +40,6 @@ impl Shape for TuiPiece {
             .draw(painter);
         }
     }
-}
-
-pub fn calc_canvas_config(area: Rect) -> (Rect, f64) {
-    let y_cells = std::cmp::min(area.height, area.width / 2);
-    let x_cells = y_cells * 2;
-
-    let cell_area = Rect {
-        x: area.x + (area.width - x_cells) / 2,
-        y: area.y + (area.height - y_cells) / 2,
-        width: x_cells,
-        height: y_cells,
-    };
-    let octant_size = TUI_BOARD_SIZE / (x_cells as f64 * 2.0);
-
-    (cell_area, octant_size)
 }
 
 pub fn render_canvas(frame: &mut Frame, state: &AppState) {
@@ -92,7 +81,7 @@ pub fn draw_board_bg(buffer: &mut Buffer, state: &AppState) {
                     continue;
                 };
 
-                let sq_color = square_to_color(sq);
+                let sq_color = square_to_color(sq, state);
 
                 if fg_color == Color::Reset {
                     fg_color = sq_color;
@@ -165,17 +154,6 @@ pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     }
 }
 
-fn xy_to_square(xy: (f64, f64)) -> Option<Square> {
-    let (x, y) = xy;
-    let file = (x / TUI_SQUARE_SIZE).floor() as i32;
-    let rank = (y / TUI_SQUARE_SIZE).floor() as i32;
-    if (0..8).contains(&file) && (0..8).contains(&rank) {
-        return Some(Square::from_idx((file as u8, rank as u8)));
-    }
-
-    None
-}
-
 struct FilledRect {
     xy: (f64, f64),
     wh: (f64, f64),
@@ -208,10 +186,16 @@ fn side_to_color(side: &Side) -> Color {
     }
 }
 
-fn square_to_color(square: Square) -> Color {
+fn square_to_color(square: Square, state: &AppState) -> Color {
+    if let Some(hover) = state.hover_square
+        && hover == square
+    {
+        return HOVER_SQUARE_COLOR;
+    }
+
     match (square.idx().0 + square.idx().1) % 2 {
-        0 => Color::Rgb(85, 40, 5),
-        _ => Color::Rgb(180, 145, 120),
+        0 => SQUARE_0_COLOR,
+        _ => SQUARE_1_COLOR,
     }
 }
 
