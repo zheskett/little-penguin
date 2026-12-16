@@ -58,7 +58,7 @@ pub const fn cell_to_xy(cell_x: u16, cell_y: u16, state: &AppState) -> (f64, f64
     let area_x = (cell_x as i16 - state.config.cell_area.left() as i16) as f64;
     let area_y = (cell_y as i16 - state.config.cell_area.top() as i16) as f64;
     let x = (area_x * 2.0 + 0.5) * state.config.octant_size;
-    let y = TUI_BOARD_SIZE - (area_y * 4.0 + 1.5) * state.config.octant_size;
+    let y = TUI_BOARD_SIZE - (area_y * 4.0 + 2.5) * state.config.octant_size;
     (x, y)
 }
 
