@@ -1,5 +1,7 @@
 use std::sync::mpsc;
 
+use crossterm::event::KeyModifiers;
+
 use crate::tui::app::{AppEvent, AppState, cell_to_xy, xy_to_square};
 
 pub fn poll_input(sender: &mpsc::Sender<AppEvent>) -> color_eyre::Result<()> {
@@ -24,13 +26,20 @@ pub fn handle_input(event: &crossterm::event::Event, state: &mut AppState) {
 }
 
 fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState) {
+    if key_event.code.is_char('c')
+        && key_event.modifiers.contains(KeyModifiers::CONTROL)
+        && key_event.is_press()
+    {
+        state.close = true;
+        return;
+    }
+
     if !key_event.is_press() || !key_event.modifiers.is_empty() {
         return;
     }
 
-    if key_event.code.is_char('q') {
-        state.close = true;
-    }
+    state.close |= key_event.code.is_char('q');
+    state.flipped ^= key_event.code.is_char('f');
 }
 
 fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {

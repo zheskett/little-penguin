@@ -5,13 +5,15 @@ use crate::tui::{PointPair, TUI_BOARD_SIZE, TuiPiece};
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Color, Style};
 
 use ratatui::symbols::Marker;
 use ratatui::symbols::pixel::OCTANTS;
-use ratatui::widgets::Paragraph;
 use ratatui::widgets::canvas::{Canvas, Painter, Shape};
+use ratatui::widgets::{Block, BorderType, Paragraph};
+
+pub const LEFT_INFO_BLOCK_SIZE: u16 = 12;
 
 const HOVER_SQUARE_COLOR: Color = Color::Green;
 const SQUARE_0_COLOR: Color = Color::Rgb(85, 40, 5);
@@ -152,6 +154,31 @@ pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
             char_rect,
         );
     }
+}
+
+pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
+    let layout = Layout::vertical([Constraint::Length(8), Constraint::Length(8)])
+        .flex(Flex::SpaceAround);
+    let [_, centered, _] = Rect::new(
+        0,
+        state.config.cell_area.y,
+        state.config.cell_area.x - 2,
+        state.config.cell_area.height,
+    )
+    .layout(&Layout::horizontal([
+        Constraint::Max(4),
+        Constraint::Min(LEFT_INFO_BLOCK_SIZE - 2),
+        Constraint::Max(4),
+    ]));
+
+    let [left_rect, _] = centered.layout(&layout);
+
+    frame.render_widget(
+        Block::bordered()
+            .border_type(BorderType::Rounded)
+            .title_top("Keybinds"),
+        left_rect,
+    );
 }
 
 struct FilledRect {

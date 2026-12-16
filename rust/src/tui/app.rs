@@ -12,7 +12,10 @@ use crate::{
     board::{Board, Square},
     tui::{
         TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig,
-        draw::{draw_board_bg, draw_rank_file, render_canvas},
+        draw::{
+            LEFT_INFO_BLOCK_SIZE, draw_board_bg, draw_info_blocks, draw_rank_file,
+            render_canvas,
+        },
         input::{handle_input, poll_input},
     },
 };
@@ -84,13 +87,32 @@ fn handle_events(
     Ok(())
 }
 
-fn calc_canvas_config(area: Rect) -> (Rect, f64) {
+fn render(frame: &mut Frame, state: &mut AppState) {
+    let vertical = Layout::vertical([Constraint::Fill(1)]).vertical_margin(1);
+    let horizontal = Layout::horizontal([
+        Constraint::Length(LEFT_INFO_BLOCK_SIZE + 2),
+        Constraint::Fill(1),
+    ]);
+    let [main] = frame.area().layout(&vertical);
+    let [_, area] = main.layout(&horizontal);
+
+    let (cell_area, octant_size) = calc_canvas_config(area, frame.area().width);
+    state.config.cell_area = cell_area;
+    state.config.octant_size = octant_size;
+
+    render_canvas(frame, state);
+    draw_board_bg(frame.buffer_mut(), state);
+    draw_rank_file(frame, state);
+    draw_info_blocks(frame, state);
+}
+
+fn calc_canvas_config(area: Rect, full_width: u16) -> (Rect, f64) {
     // Nearest multiple of 8
     let x_cells = (std::cmp::min(area.height, area.width / 2) * 2) & !7;
     let y_cells = x_cells / 2;
 
     let cell_area = Rect {
-        x: area.x + (area.width - x_cells) / 2,
+        x: std::cmp::max(area.x, (full_width - x_cells) / 2),
         y: area.y + (area.height - y_cells) / 2,
         width: x_cells,
         height: y_cells,
@@ -98,19 +120,4 @@ fn calc_canvas_config(area: Rect) -> (Rect, f64) {
     let octant_size = TUI_BOARD_SIZE / (x_cells as f64 * 2.0);
 
     (cell_area, octant_size)
-}
-
-fn render(frame: &mut Frame, state: &mut AppState) {
-    let vertical = Layout::vertical([Constraint::Fill(1)]).vertical_margin(1);
-    let horizontal = Layout::horizontal([Constraint::Fill(1)]).horizontal_margin(2);
-    let [main] = frame.area().layout(&vertical);
-    let [area] = main.layout(&horizontal);
-
-    let (cell_area, octant_size) = calc_canvas_config(area);
-    state.config.cell_area = cell_area;
-    state.config.octant_size = octant_size;
-
-    render_canvas(frame, state);
-    draw_rank_file(frame, state);
-    draw_board_bg(frame.buffer_mut(), state);
 }
