@@ -1,7 +1,7 @@
 use crate::board::Square;
 use crate::pieces::{PieceType, Side};
 use crate::tui::app::{AppState, xy_to_square};
-use crate::tui::{PointPair, TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiPiece};
+use crate::tui::{PointPair, TUI_BOARD_SIZE, TuiPiece};
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -81,7 +81,7 @@ pub fn draw_board_bg(buffer: &mut Buffer, state: &AppState) {
                     continue;
                 };
 
-                let sq_color = square_to_color(sq, (x, y), state);
+                let sq_color = square_to_color(sq, state);
 
                 if fg_color == Color::Reset {
                     fg_color = sq_color;
@@ -186,17 +186,8 @@ fn side_to_color(side: &Side) -> Color {
     }
 }
 
-fn square_to_color(square: Square, xy: (f64, f64), state: &AppState) -> Color {
-    let file = (xy.0 / TUI_SQUARE_SIZE).floor();
-    let rank = (xy.1 / TUI_SQUARE_SIZE).floor();
-    let diff_x = xy.0 - file * TUI_SQUARE_SIZE;
-    let diff_y = xy.1 - rank * TUI_SQUARE_SIZE;
-
-    let in_center = (0.0..TUI_SQUARE_SIZE - 0.0).contains(&diff_x)
-        && (0.0..TUI_SQUARE_SIZE - 0.0).contains(&diff_y);
-
-    if in_center
-        && let Some(hover) = state.hover_square
+fn square_to_color(square: Square, state: &AppState) -> Color {
+    if let Some(hover) = state.hover_square
         && hover == square
     {
         return HOVER_SQUARE_COLOR;

@@ -85,8 +85,9 @@ fn handle_events(
 }
 
 fn calc_canvas_config(area: Rect) -> (Rect, f64) {
-    let y_cells = std::cmp::min(area.height, area.width / 2);
-    let x_cells = y_cells * 2;
+    // Nearest multiple of 8
+    let x_cells = (std::cmp::min(area.height, area.width / 2) * 2) & !7;
+    let y_cells = x_cells / 2;
 
     let cell_area = Rect {
         x: area.x + (area.width - x_cells) / 2,
