@@ -12,11 +12,9 @@ use crate::{
     board::{Board, Square},
     tui::{
         TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig,
-        draw::{
-            LEFT_INFO_BLOCK_SIZE, draw_board_bg, draw_info_blocks, draw_rank_file,
-            render_canvas,
-        },
+        draw::{draw_board_bg, render_canvas},
         input::{handle_input, poll_input},
+        ui::{LEFT_INFO_BLOCK_SIZE, draw_info_blocks, draw_rank_file},
     },
 };
 
@@ -38,7 +36,9 @@ pub struct AppState {
 
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     let mut state = AppState {
-        board: Board::new(),
+        board: Board::from_fen(
+            "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+        )?,
         flipped: false,
         ..Default::default()
     };

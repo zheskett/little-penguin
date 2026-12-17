@@ -18,9 +18,7 @@ pub fn poll_input(sender: &mpsc::Sender<AppEvent>) -> color_eyre::Result<()> {
 pub fn handle_input(event: &crossterm::event::Event, state: &mut AppState) {
     match event {
         crossterm::event::Event::Key(key_event) => handle_key_event(key_event, state),
-        crossterm::event::Event::Mouse(mouse_event) => {
-            handle_mouse_event(mouse_event, state)
-        }
+        crossterm::event::Event::Mouse(mouse_event) => handle_mouse_event(mouse_event, state),
         _ => (),
     }
 }

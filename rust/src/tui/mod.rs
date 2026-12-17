@@ -11,6 +11,7 @@ use crate::{
 mod app;
 mod draw;
 mod input;
+mod ui;
 
 pub const TUI_SQUARE_SIZE: f64 = 13.0;
 pub const TUI_PIECE_SIZE: f64 = 9.0;
@@ -37,7 +38,7 @@ impl Board {
         let mut tui_piece_vec = vec![];
         for (side_n, side_bb) in self.occupied.iter().enumerate() {
             for (piece_n, piece_bb) in self.pieces.iter().enumerate() {
-                let class: PieceType = (piece_n as i32).into();
+                let class: PieceType = piece_n.try_into().unwrap();
                 let side = match side_n {
                     0 => Side::White,
                     _ => Side::Black,

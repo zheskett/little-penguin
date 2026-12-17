@@ -1,3 +1,5 @@
+use color_eyre::eyre::{OptionExt, bail};
+
 use crate::pieces::{PieceType, Side};
 
 pub type BitBoard = u64;
@@ -18,19 +20,32 @@ pub struct Board {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],
 
+    pub turn: Side,
+    pub castle_rights: BitBoard,
     pub ep: Option<Square>,
 
-    pub turn: Side,
+    pub hmc: i32,
+    pub fmn: i32,
 }
 
 impl Board {
     pub fn new() -> Self {
-        let mut board = Board::default();
+        let mut board = Self::default();
         board.reset_positions();
         board
     }
 
-    pub fn reset_positions(&mut self) {
+    pub fn from_fen(fen_str: &str) -> color_eyre::Result<Self> {
+        let mut b = Self::default();
+        b.fen(fen_str)?;
+        Ok(b)
+    }
+
+    pub fn clear_board(&mut self) {
+        *self = Self::default();
+    }
+
+    pub const fn reset_positions(&mut self) {
         self.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
         self.pieces[PieceType::Knight as usize] = Square::parse('b', '1').to_bb()
             | Square::parse('g', '1').to_bb()
@@ -52,6 +67,58 @@ impl Board {
         self.occupied[0] = BB_RANKS[0] | BB_RANKS[1];
         self.occupied[1] = BB_RANKS[6] | BB_RANKS[7];
     }
+
+    pub fn fen(&mut self, fen_str: &str) -> color_eyre::Result<()> {
+        self.clear_board();
+        let parts: Vec<&str> = fen_str.split_ascii_whitespace().collect();
+        if parts.len() != 6 {
+            bail!("Invalid Number of Fen Fields: {}", parts.len());
+        }
+        let board_chars = parts[0].replace('/', "");
+
+        let mut i = 0u8;
+        for c in board_chars.chars() {
+            if c.is_ascii_digit() {
+                i += c.to_digit(10).unwrap() as u8;
+                continue;
+            }
+
+            let piece_board = &mut self.pieces[PieceType::try_from(c)? as usize];
+            let occ_board =
+                if c.is_uppercase() { &mut self.occupied[0] } else { &mut self.occupied[1] };
+            let sq_bb = Square::from_idx((i & 7, 7 - (i >> 3))).to_bb();
+            *piece_board |= sq_bb;
+            *occ_board |= sq_bb;
+
+            i += 1;
+        }
+
+        // Turn (w or b)
+        self.turn = parts[1].starts_with('b').into();
+
+        // Castle rights
+        for c in parts[2].chars() {
+            if !"KQkq".contains(c) {
+                break;
+            }
+            let file = if c.eq_ignore_ascii_case(&'q') { 'a' } else { 'h' };
+            let rank = if c.is_uppercase() { '1' } else { '8' };
+            self.castle_rights |= Square::parse(file, rank).to_bb();
+        }
+
+        // En passant
+        let ep_str: Vec<char> = parts[3].chars().collect();
+        if ep_str.len() == 2 {
+            self.ep = Some(Square::try_parse(ep_str[0], ep_str[1])?);
+        }
+
+        // Half Move clock
+        self.hmc = parts[4].parse()?;
+        // Full Move Number
+        self.fmn = parts[5].parse()?;
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -60,6 +127,13 @@ pub struct Square(pub u8);
 impl Square {
     pub const fn to_bb(self) -> BitBoard {
         1_u64 << self.0
+    }
+
+    pub fn try_parse(file: char, rank: char) -> color_eyre::Result<Self> {
+        if !('a'..='h').contains(&file) || !('1'..='8').contains(&rank) {
+            bail!("Invalid Square: {file}{rank}");
+        }
+        Ok(Self::parse(file, rank))
     }
 
     pub const fn parse(file: char, rank: char) -> Self {
