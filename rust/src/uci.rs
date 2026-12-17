@@ -3,38 +3,89 @@ use std::{
     io::{self, BufWriter, Write},
 };
 
+use color_eyre::eyre::bail;
+
 use crate::board::Board;
 
 const LOG_FILE_DIR: &str = "../log.txt";
 
 pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
-    let lw =
-        &mut if should_log { Some(BufWriter::new(File::create(LOG_FILE_DIR)?)) } else { None };
+    let lw = if should_log {
+        &mut Some(BufWriter::new(File::create(LOG_FILE_DIR)?))
+    } else {
+        &mut None
+    };
 
     let mut board = Board::new();
 
     loop {
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
-        let tokens: Vec<&str> = input.split_ascii_whitespace().collect();
 
-        if tokens[0] == "quit" {
-            break Ok(());
-        } else if tokens[0] == "uci" {
-            send_uci("id name little penguin", lw)?;
-            send_uci("id author zachary heskett", lw)?;
-            send_uci("uciok", lw)?;
-        } else if tokens[0] == "isready" {
-            send_uci("isready", lw)?;
-        }
+        let Some((&cmd, tokens)) = input
+            .split_ascii_whitespace()
+            .collect::<Vec<&str>>()
+            .split_first()
+        else {
+            continue;
+        };
+
+        match cmd {
+            "uci" => {
+                send_uci("id name little penguin", lw)?;
+                send_uci("id author zachary heskett", lw)?;
+                send_uci("uciok", lw)?;
+            }
+            "isready" => {
+                send_uci("isready", lw)?;
+            }
+            "ucinewgame" => {
+                board.reset();
+            }
+            "quit" => break Ok(()),
+            _ => continue,
+        };
     }
 }
 
-fn send_uci(text: &str, lw: &mut Option<impl Write>) -> color_eyre::Result<()> {
+fn position_cmd(tokens: &[&str], board: &mut Board) -> color_eyre::Result<()> {
+    if tokens.is_empty() {
+        bail!("Bad Command: position {}", tokens.join(" "));
+    }
+
+    let moves_pos = match tokens[0] {
+        "startpos" => {
+            board.reset();
+            1
+        }
+        "fen" => {
+            if tokens.len() - 1 < 6 {
+                bail!("Bad Command: position {}", tokens.join(" "));
+            }
+            board.fen(&tokens[1..=6].join(" "))?;
+            7
+        }
+        _ => bail!("Bad Command: position {}", tokens.join(" ")),
+    };
+
+    if tokens.len() <= moves_pos + 1 {
+        return Ok(());
+    }
+
+    for m in &tokens[moves_pos + 1..] {
+        todo!("Push UCI Moves")
+    }
+
+    Ok(())
+}
+
+fn send_uci(text: &str, lw: &mut Option<BufWriter<File>>) -> color_eyre::Result<()> {
+    let mut stdout = io::stdout().lock();
     if let Some(lw) = lw {
         writeln!(lw, "{text}")?;
         lw.flush()?;
     }
-    writeln!(io::stdout(), "{text}")?;
+    writeln!(stdout, "{text}")?;
+    stdout.flush()?;
     Ok(())
 }

@@ -1,4 +1,4 @@
-use color_eyre::eyre::{OptionExt, bail};
+use color_eyre::eyre::bail;
 
 use crate::pieces::{PieceType, Side};
 
