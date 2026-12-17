@@ -15,7 +15,7 @@ pub const BB_RANKS: [BitBoard; 8] = [
     0xFF << (7 << 3),
 ];
 
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Board {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],
@@ -28,10 +28,24 @@ pub struct Board {
     pub fmn: i32,
 }
 
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            pieces: Default::default(),
+            occupied: Default::default(),
+            turn: Default::default(),
+            castle_rights: Default::default(),
+            ep: Default::default(),
+            hmc: Default::default(),
+            fmn: 1,
+        }
+    }
+}
+
 impl Board {
     pub fn new() -> Self {
         let mut board = Self::default();
-        board.reset_positions();
+        board.reset();
         board
     }
 
@@ -41,11 +55,13 @@ impl Board {
         Ok(b)
     }
 
-    pub fn clear_board(&mut self) {
+    pub fn clear(&mut self) {
         *self = Self::default();
     }
 
-    pub const fn reset_positions(&mut self) {
+    pub fn reset(&mut self) {
+        self.clear();
+
         self.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
         self.pieces[PieceType::Knight as usize] = Square::parse('b', '1').to_bb()
             | Square::parse('g', '1').to_bb()
@@ -69,7 +85,7 @@ impl Board {
     }
 
     pub fn fen(&mut self, fen_str: &str) -> color_eyre::Result<()> {
-        self.clear_board();
+        self.clear();
         let parts: Vec<&str> = fen_str.split_ascii_whitespace().collect();
         if parts.len() != 6 {
             bail!("Invalid Number of Fen Fields: {}", parts.len());
