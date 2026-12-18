@@ -1,6 +1,9 @@
 use color_eyre::eyre::bail;
 
-use crate::pieces::{PieceType, Side};
+use crate::{
+    moves::Move,
+    pieces::{PieceType, Side},
+};
 
 pub type BitBoard = u64;
 
@@ -15,7 +18,9 @@ pub const BB_RANKS: [BitBoard; 8] = [
     0xFF << (7 << 3),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+const MOVE_STACK_SIZE: usize = 256;
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Board {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],
@@ -26,6 +31,8 @@ pub struct Board {
 
     pub hmc: i32,
     pub fmn: i32,
+
+    pub moves: Vec<Move>,
 }
 
 impl Default for Board {
@@ -38,6 +45,7 @@ impl Default for Board {
             ep: Default::default(),
             hmc: Default::default(),
             fmn: 1,
+            moves: Vec::with_capacity(MOVE_STACK_SIZE),
         }
     }
 }
@@ -56,12 +64,16 @@ impl Board {
     }
 
     pub fn clear(&mut self) {
-        *self = Self::default();
+        let mut moves = std::mem::take(&mut self.moves);
+        moves.clear();
+        *self = Self {
+            moves,
+            ..Default::default()
+        };
     }
 
     pub fn reset(&mut self) {
         self.clear();
-
         self.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
         self.pieces[PieceType::Knight as usize] = Square::parse('b', '1').to_bb()
             | Square::parse('g', '1').to_bb()
@@ -82,6 +94,8 @@ impl Board {
 
         self.occupied[0] = BB_RANKS[0] | BB_RANKS[1];
         self.occupied[1] = BB_RANKS[6] | BB_RANKS[7];
+
+        self.castle_rights = self.pieces[PieceType::Rook as usize];
     }
 
     pub fn fen(&mut self, fen_str: &str) -> color_eyre::Result<()> {
@@ -137,12 +151,20 @@ impl Board {
     }
 }
 
+// Push and Pop moves
+impl Board {
+    const fn push(&mut self, m: Move) {
+        let (first, second, flags) = m.unpack();
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Square(pub u8);
 
 impl Square {
-    pub const fn to_bb(self) -> BitBoard {
-        1_u64 << self.0
+    pub const fn to_alg(self) -> (char, char) {
+        let idx = self.idx();
+        ((idx.0 + b'a') as char, (idx.1 + b'1') as char)
     }
 
     pub fn try_parse(file: char, rank: char) -> color_eyre::Result<Self> {
@@ -168,6 +190,11 @@ impl Square {
         Self(idx.1 << 3 | idx.0)
     }
 
+    #[inline]
+    pub const fn to_bb(self) -> BitBoard {
+        1_u64 << self.0
+    }
+
     pub fn from_bb(mut bb: BitBoard) -> impl Iterator<Item = Self> {
         std::iter::from_fn(move || {
             if bb == 0 {
@@ -190,5 +217,15 @@ mod tests {
         assert2::assert!(Square::parse('a', '2') == Square(8_u8));
         assert2::assert!(Square::parse('b', '2') == Square(9_u8));
         assert2::assert!(Square::parse('e', '7') == Square(52_u8));
+    }
+
+    #[test]
+    fn fen() {
+        let mut board1 = Board::default();
+        board1.reset();
+        let board2 =
+            Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+                .unwrap();
+        assert2::assert!(board1 == board2);
     }
 }

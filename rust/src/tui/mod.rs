@@ -34,7 +34,7 @@ pub struct TuiPiece {
 }
 
 impl Board {
-    pub fn to_tui_pieces(self, flipped: bool) -> Vec<TuiPiece> {
+    pub fn to_tui_pieces(&self, flipped: bool) -> Vec<TuiPiece> {
         let mut tui_piece_vec = vec![];
         for (side_n, side_bb) in self.occupied.iter().enumerate() {
             for (piece_n, piece_bb) in self.pieces.iter().enumerate() {

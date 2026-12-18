@@ -22,11 +22,8 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
 
-        let Some((&cmd, tokens)) = input
-            .split_ascii_whitespace()
-            .collect::<Vec<&str>>()
-            .split_first()
-        else {
+        let lines: Vec<&str> = input.split_ascii_whitespace().collect();
+        let Some((&cmd, tokens)) = lines.split_first() else {
             continue;
         };
 
@@ -42,6 +39,7 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
             "ucinewgame" => {
                 board.reset();
             }
+            "position" => position_cmd(tokens, &mut board)?,
             "quit" => break Ok(()),
             _ => continue,
         };
