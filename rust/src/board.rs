@@ -2,7 +2,7 @@ use color_eyre::eyre::bail;
 
 use crate::{
     moves::Move,
-    pieces::{PieceType, Side},
+    pieces::{PIECES, PieceType, SIDES, Side},
 };
 
 pub type BitBoard = u64;
@@ -149,12 +149,76 @@ impl Board {
 
         Ok(())
     }
+
+    pub fn piece_on(&self, sq: Square) -> Option<PieceType> {
+        let sq_bb = sq.to_bb();
+        for (i, b) in self.pieces.iter().enumerate() {
+            if b & sq_bb != 0 {
+                return Some(PIECES[i]);
+            }
+        }
+
+        None
+    }
+    pub fn side_on(&self, sq: Square) -> Option<Side> {
+        let sq_bb = sq.to_bb();
+        for (i, b) in self.occupied.iter().enumerate() {
+            if b & sq_bb != 0 {
+                return Some(SIDES[i]);
+            }
+        }
+
+        None
+    }
+    #[inline]
+    pub fn is_occupied_by(&self, sq: Square, side: Side) -> bool {
+        sq.to_bb() & self.occupied[side as usize] != 0
+    }
 }
 
 // Push and Pop moves
 impl Board {
-    const fn push(&mut self, m: Move) {
-        let (first, second, flags) = m.unpack();
+    fn push(&mut self, m: Move) {
+        // TODO:
+        // x Find the PieceType and Side for the first Square
+        // - Find correct flags
+        //   x Promotion: free
+        //   x Capture: if occupied[other_side] has 1
+        //   - EP: PieceType::Pawn AND second == ep_square
+        //   - DPP: PieceType::Pawn AND first->second dist == 2
+        //   - Castle: PieceType::King AND first->second dist > 1
+        //      - Check king/queen-side via file C (queen) else king
+        // - Update piece board and occupied board
+        //   - Set ep square to none
+        //   - May be more than one if capture or promotion
+        //      - EP: remove from ep square on occupied for other side
+        //          - add PieceType::Pawn to this side's taken vec
+        //      - DPP: set ep square
+        //      - Capture: detect piece type on capture square and update removed
+        //          - add taken piece to this side's taken vec
+        //      - Promotion: update different piece board
+        //      - Castle: Do the castle
+
+        let (first, second, mut flags) = m.unpack();
+        let Some(first_p) = self.piece_on(first) else {
+            return;
+        };
+        let Some(first_s) = self.side_on(first) else {
+            return;
+        };
+        let other_s = first_s.other();
+
+        // Promotion provided by move
+
+        // Capture
+        if self.is_occupied_by(second, other_s) {
+            Move::apply_capture(&mut flags);
+        }
+
+        // En Passant
+        if first_p == PieceType::Pawn && Some(second) == self.ep {
+            flags = Move::get_ep();
+        }
     }
 }
 

@@ -90,6 +90,12 @@ impl Square {
 }
 
 pub fn run() -> color_eyre::Result<()> {
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        _ = crossterm::execute!(io::stdout(), DisableMouseCapture);
+        previous_hook(info);
+    }));
+
     ratatui::run(|terminal| {
         crossterm::execute!(io::stdout(), EnableMouseCapture)?;
         let res = app::app(terminal);

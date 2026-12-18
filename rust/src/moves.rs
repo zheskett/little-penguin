@@ -1,7 +1,10 @@
 #![allow(unused)]
 use color_eyre::eyre::bail;
 
-use crate::{board::Square, pieces::PieceType};
+use crate::{
+    board::Square,
+    pieces::{PIECES, PieceType},
+};
 
 const FROM_MASK: u16 = 0x003F;
 const TO_MASK: u16 = 0x0FC0;
@@ -88,12 +91,8 @@ impl Move {
             return None;
         }
 
-        Some(match self.flags() & (SPECIAL1_MASK | SPECIAL0_MASK) {
-            0 => PieceType::Knight,
-            1 => PieceType::Bishop,
-            2 => PieceType::Rook,
-            _ => PieceType::Queen,
-        })
+        // +1 for pawn
+        Some(PIECES[(self.flags() & (SPECIAL1_MASK | SPECIAL0_MASK)) as usize + 1])
     }
 
     #[inline]
@@ -125,8 +124,8 @@ impl Move {
         }
     }
     #[inline]
-    pub const fn apply_capture(flags: MoveFlags) -> MoveFlags {
-        flags | CAPTURE_MASK
+    pub const fn apply_capture(flags: &mut MoveFlags) {
+        *flags |= CAPTURE_MASK;
     }
     #[inline]
     pub const fn get_king_castle() -> MoveFlags {

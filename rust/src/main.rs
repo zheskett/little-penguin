@@ -5,6 +5,13 @@ mod pieces;
 mod tui;
 
 fn main() -> color_eyre::Result<()> {
+    #[cfg(debug_assertions)]
+    unsafe {
+        if std::env::var_os("RUST_BACKTRACE").is_none() {
+            std::env::set_var("RUST_BACKTRACE", "full");
+        }
+    }
+
     color_eyre::install()?;
 
     let is_tui = std::env::args().skip(1).any(|arg| arg == "--tui");
