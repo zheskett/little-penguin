@@ -33,8 +33,7 @@ pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     for (i, r) in bot_rects.iter().enumerate() {
         let x_offset = r.width.saturating_sub(1) / 2;
         let char_rect = Rect::new(r.x + x_offset, r.y, 1, 1);
-        let id =
-            if !state.flipped { (b'A' + i as u8) as char } else { (b'H' - i as u8) as char };
+        let id = if !state.flipped { (b'A' + i as u8) as char } else { (b'H' - i as u8) as char };
 
         frame.render_widget(
             Paragraph::new(id.to_string()).style(Style::new().bold().green()),
@@ -45,8 +44,7 @@ pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     for (i, r) in left_rects.iter().enumerate() {
         let y_offset = r.height.saturating_sub(1) / 2;
         let char_rect = Rect::new(r.x, r.y + y_offset, 1, 1);
-        let id =
-            if !state.flipped { (b'8' - i as u8) as char } else { (b'1' + i as u8) as char };
+        let id = if !state.flipped { (b'8' - i as u8) as char } else { (b'1' + i as u8) as char };
 
         frame.render_widget(
             Paragraph::new(id.to_string()).style(Style::new().bold().red()),
@@ -62,9 +60,7 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
         state.config.cell_area.x - 2,
         state.config.cell_area.height,
     )
-    .layout(
-        &Layout::horizontal([Constraint::Length(LEFT_INFO_BLOCK_SIZE - 2)]).flex(Flex::Center),
-    );
+    .layout(&Layout::horizontal([Constraint::Length(LEFT_INFO_BLOCK_SIZE - 2)]).flex(Flex::Center));
 
     let layout = Layout::vertical([Constraint::Max(2), Constraint::Length(4)]);
     let [_, left_rect] = centered.layout(&layout);

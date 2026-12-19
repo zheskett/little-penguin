@@ -10,11 +10,8 @@ use crate::board::Board;
 const LOG_FILE_DIR: &str = "../log.txt";
 
 pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
-    let lw = if should_log {
-        &mut Some(BufWriter::new(File::create(LOG_FILE_DIR)?))
-    } else {
-        &mut None
-    };
+    let lw =
+        if should_log { &mut Some(BufWriter::new(File::create(LOG_FILE_DIR)?)) } else { &mut None };
 
     let mut board = Board::new();
 
@@ -60,7 +57,7 @@ fn position_cmd(tokens: &[&str], board: &mut Board) -> color_eyre::Result<()> {
             if tokens.len() - 1 < 6 {
                 bail!("Bad Command: position {}", tokens.join(" "));
             }
-            board.fen(&tokens[1..=6].join(" "))?;
+            board.set_fen(&tokens[1..=6].join(" "))?;
             7
         }
         _ => bail!("Bad Command: position {}", tokens.join(" ")),
@@ -70,8 +67,8 @@ fn position_cmd(tokens: &[&str], board: &mut Board) -> color_eyre::Result<()> {
         return Ok(());
     }
 
-    for m in &tokens[moves_pos + 1..] {
-        todo!("Push UCI Moves")
+    for m in &tokens[(moves_pos + 1)..] {
+        board.push_encoded(m)?;
     }
 
     Ok(())

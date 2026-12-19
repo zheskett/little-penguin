@@ -113,8 +113,7 @@ impl Shape for FilledRect {
         let Some((x1, y1)) = painter.get_point(self.xy.0, self.xy.1) else {
             return;
         };
-        let Some((x2, y2)) = painter.get_point(self.xy.0 + self.wh.0, self.xy.1 + self.wh.1)
-        else {
+        let Some((x2, y2)) = painter.get_point(self.xy.0 + self.wh.0, self.xy.1 + self.wh.1) else {
             return;
         };
 

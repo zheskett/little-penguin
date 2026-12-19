@@ -1,10 +1,7 @@
 #![allow(unused)]
 use color_eyre::eyre::bail;
 
-use crate::{
-    board::Square,
-    pieces::{PIECES, PieceType},
-};
+use crate::{board::Square, consts::PIECES, pieces::PieceType};
 
 const FROM_MASK: u16 = 0x003F;
 const TO_MASK: u16 = 0x0FC0;
@@ -39,11 +36,8 @@ impl Move {
         let chars: Vec<char> = uci_str.chars().collect();
         let first = Square::try_parse(chars[0], chars[1])?;
         let second = Square::try_parse(chars[2], chars[3])?;
-        let flags = if chars.len() == 5 {
-            Self::get_promo_to(PieceType::try_from(chars[4])?)
-        } else {
-            0
-        };
+        let flags =
+            if chars.len() == 5 { Self::get_promo_to(PieceType::try_from(chars[4])?) } else { 0 };
 
         Ok(Move::new(first, second, flags))
     }

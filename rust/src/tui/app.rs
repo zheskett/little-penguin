@@ -36,9 +36,7 @@ pub struct AppState {
 
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     let mut state = AppState {
-        board: Board::from_fen(
-            "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
-        )?,
+        board: Board::from_fen("rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")?,
         flipped: false,
         ..Default::default()
     };

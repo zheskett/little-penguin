@@ -1,16 +1,5 @@
 use color_eyre::eyre::{Ok, bail};
 
-pub const PIECES: [PieceType; 6] = [
-    PieceType::Pawn,
-    PieceType::Knight,
-    PieceType::Bishop,
-    PieceType::Rook,
-    PieceType::Queen,
-    PieceType::King,
-];
-
-pub const SIDES: [Side; 2] = [Side::White, Side::Black];
-
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum PieceType {
     #[default]
@@ -53,6 +42,15 @@ impl From<bool> for Side {
         match value {
             false => Side::White,
             true => Side::Black,
+        }
+    }
+}
+
+impl From<Side> for char {
+    fn from(value: Side) -> Self {
+        match value {
+            Side::White => 'w',
+            Side::Black => 'b',
         }
     }
 }
