@@ -6,27 +6,29 @@ use crate::{
     pieces::{PieceType, Side},
 };
 
-const MOVE_STACK_SIZE: usize = 256;
+const UNDO_STACK_SIZE: usize = 32;
 
 pub type BitBoard = u64;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Board {
+    pub state: BoardState,
+    pub undo_stack: Vec<BoardState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BoardState {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],
-
     pub turn: Side,
     pub castle_rights: BitBoard,
     pub ep: Option<Square>,
-
     pub hmc: i32,
     pub fmn: i32,
-
-    pub moves: Vec<Move>,
-    pub takes: [Vec<PieceType>; 2],
+    pub last_move: Move,
 }
 
-impl Default for Board {
+impl Default for BoardState {
     fn default() -> Self {
         Self {
             pieces: Default::default(),
@@ -36,8 +38,16 @@ impl Default for Board {
             ep: Default::default(),
             hmc: Default::default(),
             fmn: 1,
-            moves: Vec::with_capacity(MOVE_STACK_SIZE),
-            takes: [Vec::with_capacity(16), Vec::with_capacity(16)],
+            last_move: Move::NULL,
+        }
+    }
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            state: Default::default(),
+            undo_stack: Vec::with_capacity(UNDO_STACK_SIZE),
         }
     }
 }
@@ -56,31 +66,27 @@ impl Board {
     }
 
     pub fn clear(&mut self) {
-        let mut moves = std::mem::take(&mut self.moves);
-        moves.clear();
-        let mut takes = std::mem::take(&mut self.takes);
-        takes[0].clear();
-        takes[1].clear();
+        let mut undo_stack = std::mem::take(&mut self.undo_stack);
+        undo_stack.clear();
         *self = Self {
-            moves,
-            takes,
+            undo_stack,
             ..Default::default()
         };
     }
 
     pub fn reset(&mut self) {
         self.clear();
-        self.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
-        self.pieces[PieceType::Knight as usize] = B1_BB | G1_BB | B8_BB | G8_BB;
-        self.pieces[PieceType::Bishop as usize] = C1_BB | F1_BB | C8_BB | F8_BB;
-        self.pieces[PieceType::Rook as usize] = A1_BB | H1_BB | A8_BB | H8_BB;
-        self.pieces[PieceType::Queen as usize] = D1_BB | D8_BB;
-        self.pieces[PieceType::King as usize] = E1_BB | E8_BB;
+        self.state.pieces[PieceType::Pawn as usize] = BB_RANKS[1] | BB_RANKS[6];
+        self.state.pieces[PieceType::Knight as usize] = B1_BB | G1_BB | B8_BB | G8_BB;
+        self.state.pieces[PieceType::Bishop as usize] = C1_BB | F1_BB | C8_BB | F8_BB;
+        self.state.pieces[PieceType::Rook as usize] = A1_BB | H1_BB | A8_BB | H8_BB;
+        self.state.pieces[PieceType::Queen as usize] = D1_BB | D8_BB;
+        self.state.pieces[PieceType::King as usize] = E1_BB | E8_BB;
 
-        self.occupied[0] = BB_RANKS[0] | BB_RANKS[1];
-        self.occupied[1] = BB_RANKS[6] | BB_RANKS[7];
+        self.state.occupied[0] = BB_RANKS[0] | BB_RANKS[1];
+        self.state.occupied[1] = BB_RANKS[6] | BB_RANKS[7];
 
-        self.castle_rights = self.pieces[PieceType::Rook as usize];
+        self.state.castle_rights = self.state.pieces[PieceType::Rook as usize];
     }
 
     pub fn set_fen(&mut self, fen_str: &str) -> color_eyre::Result<()> {
@@ -98,9 +104,12 @@ impl Board {
                 continue;
             }
 
-            let piece_board = &mut self.pieces[PieceType::try_from(c)? as usize];
-            let occ_board =
-                if c.is_uppercase() { &mut self.occupied[0] } else { &mut self.occupied[1] };
+            let piece_board = &mut self.state.pieces[PieceType::try_from(c)? as usize];
+            let occ_board = if c.is_uppercase() {
+                &mut self.state.occupied[0]
+            } else {
+                &mut self.state.occupied[1]
+            };
             let sq_bb = Square::from_idx((i & 7, 7 - (i >> 3))).to_bb();
             *piece_board |= sq_bb;
             *occ_board |= sq_bb;
@@ -109,7 +118,7 @@ impl Board {
         }
 
         // Turn (w or b)
-        self.turn = parts[1].starts_with('b').into();
+        self.state.turn = parts[1].starts_with('b').into();
 
         // Castle rights
         for c in parts[2].chars() {
@@ -118,19 +127,19 @@ impl Board {
             }
             let file = if c.eq_ignore_ascii_case(&'q') { 'a' } else { 'h' };
             let rank = if c.is_uppercase() { '1' } else { '8' };
-            self.castle_rights |= Square::parse(file, rank).to_bb();
+            self.state.castle_rights |= Square::parse(file, rank).to_bb();
         }
 
         // En passant
         let ep_str: Vec<char> = parts[3].chars().collect();
         if ep_str.len() == 2 {
-            self.ep = Some(Square::try_parse(ep_str[0], ep_str[1])?);
+            self.state.ep = Some(Square::try_parse(ep_str[0], ep_str[1])?);
         }
 
         // Half Move clock
-        self.hmc = parts[4].parse()?;
+        self.state.hmc = parts[4].parse()?;
         // Full Move Number
-        self.fmn = parts[5].parse()?;
+        self.state.fmn = parts[5].parse()?;
 
         Ok(())
     }
@@ -169,21 +178,21 @@ impl Board {
         res.push(' ');
 
         // Turn
-        res.push(char::from(self.turn));
+        res.push(char::from(self.state.turn));
         res.push(' ');
 
         // Castle
-        if self.castle_rights != 0 {
-            if self.castle_rights & H1_BB != 0 {
+        if self.state.castle_rights != 0 {
+            if self.state.castle_rights & H1_BB != 0 {
                 res.push('K');
             }
-            if self.castle_rights & A1_BB != 0 {
+            if self.state.castle_rights & A1_BB != 0 {
                 res.push('Q');
             }
-            if self.castle_rights & H8_BB != 0 {
+            if self.state.castle_rights & H8_BB != 0 {
                 res.push('k');
             }
-            if self.castle_rights & A8_BB != 0 {
+            if self.state.castle_rights & A8_BB != 0 {
                 res.push('q');
             }
         } else {
@@ -192,7 +201,7 @@ impl Board {
         res.push(' ');
 
         // En Passant
-        if let Some(ep_sq) = self.ep {
+        if let Some(ep_sq) = self.state.ep {
             let parsed = ep_sq.to_alg();
             res.push(parsed.0);
             res.push(parsed.1);
@@ -201,16 +210,16 @@ impl Board {
         }
         res.push(' ');
 
-        res.push_str(&self.hmc.to_string());
+        res.push_str(&self.state.hmc.to_string());
         res.push(' ');
-        res.push_str(&self.fmn.to_string());
+        res.push_str(&self.state.fmn.to_string());
 
         res
     }
 
     pub fn piece_on(&self, sq: Square) -> Option<PieceType> {
         let sq_bb = sq.to_bb();
-        for (i, b) in self.pieces.iter().enumerate() {
+        for (i, b) in self.state.pieces.iter().enumerate() {
             if b & sq_bb != 0 {
                 return Some(PIECES[i]);
             }
@@ -220,7 +229,7 @@ impl Board {
     }
     pub fn side_on(&self, sq: Square) -> Option<Side> {
         let sq_bb = sq.to_bb();
-        for (i, b) in self.occupied.iter().enumerate() {
+        for (i, b) in self.state.occupied.iter().enumerate() {
             if b & sq_bb != 0 {
                 return Some(SIDES[i]);
             }
@@ -230,15 +239,15 @@ impl Board {
     }
 
     #[inline]
-    pub fn is_occupied_by(&self, sq: Square, side: Side) -> bool {
-        sq.to_bb() & self.occupied[side as usize] != 0
+    pub const fn is_occupied_by(&self, sq: Square, side: Side) -> bool {
+        sq.to_bb() & self.state.occupied[side as usize] != 0
     }
 
     #[inline]
     pub const fn move_piece(&mut self, piece: PieceType, side: Side, from: Square, to: Square) {
         let xor_bb = from.to_bb() | to.to_bb();
-        self.pieces[piece as usize] ^= xor_bb;
-        self.occupied[side as usize] ^= xor_bb;
+        self.state.pieces[piece as usize] ^= xor_bb;
+        self.state.occupied[side as usize] ^= xor_bb;
     }
 
     #[inline]
@@ -252,16 +261,16 @@ impl Board {
     ) {
         let from_bb = from.to_bb();
         let to_bb = to.to_bb();
-        self.pieces[piece1 as usize] &= !from_bb;
-        self.pieces[piece2 as usize] |= to_bb;
-        self.occupied[side as usize] ^= from_bb | to_bb;
+        self.state.pieces[piece1 as usize] &= !from_bb;
+        self.state.pieces[piece2 as usize] |= to_bb;
+        self.state.occupied[side as usize] ^= from_bb | to_bb;
     }
 
     #[inline]
     pub const fn remove_piece(&mut self, piece: PieceType, side: Side, from: Square) {
         let not_from_bb = !from.to_bb();
-        self.pieces[piece as usize] &= not_from_bb;
-        self.occupied[side as usize] &= not_from_bb;
+        self.state.pieces[piece as usize] &= not_from_bb;
+        self.state.occupied[side as usize] &= not_from_bb;
     }
 }
 
@@ -282,16 +291,18 @@ impl Board {
             return;
         };
         let other_side = side.other();
+        let prev_ep = self.state.ep;
 
-        let prev_ep = self.ep;
-        self.ep = None;
-        self.fmn += side as i32;
-        self.hmc += 1;
+        self.undo_stack.push(self.state);
+
+        self.state.ep = None;
+        self.state.fmn += side as i32;
+        self.state.hmc += 1;
 
         // Castle
         if piece == PieceType::King {
             let rank = first.idx().1;
-            self.castle_rights &= !BB_RANKS[rank as usize];
+            self.state.castle_rights &= !BB_RANKS[rank as usize];
             if first.dist(second) == 2 {
                 let to_file = second.idx().0;
                 let (nflags, rook_from_file, rook_to_file) = if to_file == 2 {
@@ -314,16 +325,15 @@ impl Board {
 
         // Capture
         if self.is_occupied_by(second, other_side) {
-            self.hmc = 0;
+            self.state.hmc = 0;
             Move::apply_capture(&mut flags);
             if let Some(other_piece) = self.piece_on(second) {
                 self.remove_piece(other_piece, other_side, second);
-                self.takes[side as usize].push(other_piece);
             }
         }
 
         if piece == PieceType::Pawn {
-            self.hmc = 0;
+            self.state.hmc = 0;
             // En Passant
             if Some(second) == prev_ep {
                 flags = Move::get_ep();
@@ -332,12 +342,11 @@ impl Board {
                     1,
                 );
                 self.remove_piece(PieceType::Pawn, other_side, take_sq);
-                self.takes[side as usize].push(PieceType::Pawn);
             }
             // Double Pawn Push
             else if first.dist(second) == 2 {
                 flags = Move::get_dp_push();
-                self.ep = Some(second.shifted(
+                self.state.ep = Some(second.shifted(
                     if side == Side::White { Shift::South } else { Shift::North },
                     1,
                 ));
@@ -345,18 +354,17 @@ impl Board {
         }
 
         self.move_piece_promo(piece, update_piece, side, first, second);
-        self.turn = other_side;
-        self.castle_rights &= !(first.to_bb() | second.to_bb());
-        self.moves.push(Move::new(first, second, flags));
+        self.state.turn = other_side;
+        self.state.castle_rights &= !(first.to_bb() | second.to_bb());
+        self.state.last_move = Move::new(first, second, flags);
     }
 
     pub fn pop(&mut self) -> Move {
-        // TODO:
-        // Castle, Promotion, Capture, En Passant, Double Pawn Push
-        // Castle:
-        // - Restore castle rights, king/queen side
-        // -
-        todo!()
+        let Some(last_state) = self.undo_stack.pop() else {
+            return Move::NULL;
+        };
+        self.state = last_state;
+        last_state.last_move
     }
 }
 
@@ -426,13 +434,30 @@ impl Square {
         std::cmp::max(file1.abs_diff(file2), rank1.abs_diff(rank2))
     }
 
-    pub fn shifted(self, dir: Shift, units: u8) -> Self {
+    pub const fn shifted(self, dir: Shift, units: u8) -> Self {
         match dir {
             Shift::North => Self(self.0 + 8 * units),
             Shift::East => Self(self.0 + units),
             Shift::South => Self(self.0 - 8 * units),
             Shift::West => Self(self.0 - units),
         }
+    }
+
+    pub const fn try_shifted(self, dir: Shift, units: u8) -> Option<Self> {
+        let (file, rank) = self.idx();
+
+        let (new_file, new_rank) = match dir {
+            Shift::North => (file as i16, (rank + units) as i16),
+            Shift::East => ((file + units) as i16, rank as i16),
+            Shift::South => (file as i16, (rank as i16) - (units as i16)),
+            Shift::West => ((file as i16) - (units as i16), rank as i16),
+        };
+
+        if (new_file < 0 || new_file >= 8) || (new_rank < 0 || new_rank >= 8) {
+            return None;
+        }
+
+        Some(Square::from_idx((new_file as u8, new_rank as u8)))
     }
 }
 
@@ -477,13 +502,13 @@ mod tests {
         assert2::assert!(
             board.get_fen()
                 == "r1b1k1nr/pppp1pp1/8/2b1p1N1/1nP1P1pP/P2B1P2/1P1PKq2/RNBQ3R w kq - 2 11"
-        )
+        );
     }
 
     #[test]
     fn move2() {
         let mut board = Board::new();
-        let moves = "e2e4 d7d5 d2d3 c7c5 b2b4 g7g5 b1a3 g5g4 f2f4 g4f3 g2g4 f3f2 e1d2 f2g1q h1g1 \
+        let moves_str = "e2e4 d7d5 d2d3 c7c5 b2b4 g7g5 b1a3 g5g4 f2f4 g4f3 g2g4 f3f2 e1d2 f2g1q h1g1 \
             d8a5 d2e1 c8f5 e4f5 b8c6 d1f3 e8c8 c1h6 g8h6 f5f6 d5d4 f3c6 c8b8 c6c8 d8c8 b4a5 b7b5 \
             a5b6 b8a8 b6b7 a8b8 b7c8b b8a8 a1d1 e7e6 d1d2 e6e5 d2e2 e5e4 e2e4 h6f5 e4e8 h7h6 c8e6 \
             a8b7 e6d5 b7b6 e8a8 b6c7 a8c8 c7d7 c8d8 d7c7 d5a8 c7b6 d8d6 b6a5 a3c4 a5b5 d6b6 b5a4 \
@@ -491,11 +516,19 @@ mod tests {
             h6h5 g2a2 a4b3 a2a4 b3b2 a4b4 b2c1 b4a4 d4d3 f1d3 c1b2 a4b4 b2a1 e1d1 a1a2 b4a4 a2b2 \
             a4b4 b2a1 d3c2 a1a2 b4a4 a2b2 a4b4 b2a1 b4b5 h5h4 b5c5 h4h3 c5a5 a1b2 c4c5 e7g8 c5c6 \
             g8e7 c6c7 e7g8 c7c8q g8h6 c8b7 b2c3 a5c5 c3d4 b7d7 d4e3 d7e6 e3f2 c5c3 f2g1 c3h3 g1f1 \
-            e6e1"
-            .split(' ');
-        for m in moves {
+            e6e1";
+
+        let moves: Vec<&str> = moves_str.split(' ').collect();
+        for m in &moves {
             _ = board.push_encoded(m);
         }
-        assert2::assert!(board.get_fen() == "5b1r/5p2/5P1n/3B4/6P1/7R/2B4P/3KQk2 b - - 2 68")
+        assert2::assert!(board.get_fen() == "5b1r/5p2/5P1n/3B4/6P1/7R/2B4P/3KQk2 b - - 2 68");
+
+        for _ in 0..moves.len() {
+            board.pop();
+        }
+        assert2::assert!(
+            board.get_fen() == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        );
     }
 }

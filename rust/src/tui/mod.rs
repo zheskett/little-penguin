@@ -36,8 +36,8 @@ pub struct TuiPiece {
 impl Board {
     pub fn to_tui_pieces(&self, flipped: bool) -> Vec<TuiPiece> {
         let mut tui_piece_vec = vec![];
-        for (side_n, side_bb) in self.occupied.iter().enumerate() {
-            for (piece_n, piece_bb) in self.pieces.iter().enumerate() {
+        for (side_n, side_bb) in self.state.occupied.iter().enumerate() {
+            for (piece_n, piece_bb) in self.state.pieces.iter().enumerate() {
                 let class: PieceType = piece_n.try_into().unwrap();
                 let side = match side_n {
                     0 => Side::White,

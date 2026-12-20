@@ -1,5 +1,5 @@
 use crate::{
-    board::{BitBoard, Square},
+    board::{BitBoard, Shift, Square},
     pieces::{PieceType, Side},
 };
 
@@ -12,6 +12,66 @@ pub const PIECES: [PieceType; 6] = [
     PieceType::King,
 ];
 pub const SIDES: [Side; 2] = [Side::White, Side::Black];
+
+pub const KNIGHT_MOVES: [BitBoard; 64] = {
+    let mut i = 0u8;
+    let mut moves: [BitBoard; 64] = [0; 64];
+    while i < 64 {
+        let mut j = 0;
+        let mut bb: BitBoard = 0;
+        while j < 8 {
+            let dir1 = if j / 4 == 0 { Shift::East } else { Shift::West };
+            let dir2 = if j / 2 == 0 || j / 2 == 3 { Shift::South } else { Shift::North };
+            let shift1 = if j % 2 == 0 { 1u8 } else { 2u8 };
+            let shift2 = if j % 2 == 0 { 2u8 } else { 1u8 };
+            let Some(s1) = Square(i).try_shifted(dir1, shift1) else {
+                j += 1;
+                continue;
+            };
+            let Some(s2) = s1.try_shifted(dir2, shift2) else {
+                j += 1;
+                continue;
+            };
+
+            bb |= s2.to_bb();
+
+            j += 1;
+        }
+        moves[i as usize] = bb;
+        i += 1
+    }
+    moves
+};
+
+pub const KING_MOVES: [BitBoard; 64] = {
+    let mut i = 0u8;
+    let mut moves: [BitBoard; 64] = [0; 64];
+    while i < 64 {
+        let mut j = 0;
+        let mut bb: BitBoard = 0;
+        while j < 8 {
+            let dir1 = if j / 4 == 0 { Shift::East } else { Shift::West };
+            let dir2 = if j / 2 == 0 || j / 2 == 3 { Shift::South } else { Shift::North };
+            let shift1 = if j != 3 && j != 7 { 1u8 } else { 0u8 };
+            let shift2 = if j != 1 && j != 5 { 1u8 } else { 0u8 };
+            let Some(s1) = Square(i).try_shifted(dir1, shift1) else {
+                j += 1;
+                continue;
+            };
+            let Some(s2) = s1.try_shifted(dir2, shift2) else {
+                j += 1;
+                continue;
+            };
+
+            bb |= s2.to_bb();
+
+            j += 1;
+        }
+        moves[i as usize] = bb;
+        i += 1
+    }
+    moves
+};
 
 pub const BB_CORNERS: BitBoard = A1_BB | H1_BB | A8_BB | H8_BB;
 pub const BB_RANKS: [BitBoard; 8] = [

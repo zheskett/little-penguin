@@ -1,5 +1,6 @@
 mod board;
 mod engine;
+mod movegen;
 mod moves;
 mod pieces;
 mod tui;
