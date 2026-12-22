@@ -1,6 +1,8 @@
 use std::{
+    fmt,
     fs::File,
     io::{self, BufWriter, Write},
+    time::Instant,
 };
 
 use color_eyre::eyre::bail;
@@ -31,7 +33,7 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
                 send_uci("uciok", lw)?;
             }
             "isready" => {
-                send_uci("isready", lw)?;
+                send_uci("readyok", lw)?;
             }
             "ucinewgame" => {
                 board.reset();
@@ -91,6 +93,24 @@ fn go_cmd(
         let depth: i32 = tokens[1].parse()?;
         send_uci(&board.perft_divide(depth), lw)?;
     }
+
+    if tokens[0] == "bench" {
+        if tokens.len() != 2 {
+            bail!("Bad Command: go {}", tokens.join(" "));
+        }
+        let depth: i32 = tokens[1].parse()?;
+
+        let start = Instant::now();
+        let result = board.perft(depth);
+        let dur = start.elapsed();
+
+        let out = &fmt::format(format_args!(
+            "Nodes searched: {}\nNodes per second: {}",
+            result,
+            to_pretty(result as f64 / dur.as_secs_f64())
+        ));
+        send_uci(out, lw)?;
+    }
     Ok(())
 }
 
@@ -103,4 +123,16 @@ fn send_uci(text: &str, lw: &mut Option<BufWriter<File>>) -> color_eyre::Result<
     writeln!(stdout, "{text}")?;
     stdout.flush()?;
     Ok(())
+}
+
+fn to_pretty(n: f64) -> String {
+    if n >= 1e9 {
+        format!("{:.2}B", n / 1e9)
+    } else if n >= 1e6 {
+        format!("{:.2}M", n / 1e6)
+    } else if n >= 1e3 {
+        format!("{:.2}K", n / 1e3)
+    } else {
+        format!("{:.2}", n)
+    }
 }
