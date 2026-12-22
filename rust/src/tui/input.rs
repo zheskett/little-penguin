@@ -41,9 +41,60 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
 }
 
 fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
+    let cell_x = mouse_event.column;
+    let cell_y = mouse_event.row;
     if mouse_event.kind.is_moved() {
-        let cell_x = mouse_event.column;
-        let cell_y = mouse_event.row;
         state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+        return;
+    }
+
+    if mouse_event.kind.is_down() {
+        state.click_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+        return;
+    }
+
+    if mouse_event.kind.is_up() {
+        let prev_click = state.click_square;
+        state.click_square = None;
+        state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+
+        let candidate = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+        if candidate == prev_click
+            && let Some(sq) = candidate
+            && state.board.piece_on(sq).is_some()
+            && sq.to_bb() & state.board.state.occupied[state.board.state.turn] != 0
+        {
+            state.select_square = candidate;
+            state.move_squares.clear();
+            state.capture_squares.clear();
+
+            let valid_moves = state.moves.iter().filter(|m| m.first() == sq);
+            for m in valid_moves {
+                if m.is_capture() {
+                    state.capture_squares.push(m.second());
+                    continue;
+                }
+
+                state.move_squares.push(m.second());
+            }
+            return;
+        }
+
+        if candidate == prev_click
+            && let Some(sq) = candidate
+            && (state.move_squares.contains(&sq) || state.capture_squares.contains(&sq))
+        {
+            let m = state
+                .moves
+                .iter()
+                .find(|m| m.first() == state.select_square.unwrap() && m.second() == sq)
+                .unwrap();
+            // TODO: Handle Promotions
+            state.board.push(*m);
+        }
+
+        state.select_square = None;
+        state.move_squares.clear();
+        state.capture_squares.clear();
     }
 }

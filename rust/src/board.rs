@@ -80,6 +80,7 @@ impl Board {
         board
     }
 
+    #[allow(dead_code)]
     pub fn from_fen(fen_str: &str) -> color_eyre::Result<Self> {
         let mut b = Self::default();
         b.set_fen(fen_str)?;

@@ -10,6 +10,7 @@ use ratatui::{
 
 use crate::{
     board::{Board, Square},
+    moves::Move,
     tui::{
         TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig,
         draw::{draw_board_bg, render_canvas},
@@ -28,15 +29,19 @@ pub struct AppState {
     pub config: TuiConfig,
     pub flipped: bool,
 
-    /// The Square Currently Being Hovered
     pub hover_square: Option<Square>,
+    pub click_square: Option<Square>,
+    pub select_square: Option<Square>,
+    pub move_squares: Vec<Square>,
+    pub capture_squares: Vec<Square>,
+    pub moves: Vec<Move>,
 
     pub close: bool,
 }
 
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     let mut state = AppState {
-        board: Board::from_fen("rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")?,
+        board: Board::new(),
         flipped: false,
         ..Default::default()
     };
@@ -45,6 +50,8 @@ pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     thread::spawn(move || -> color_eyre::Result<()> { poll_input(&sender) });
 
     loop {
+        state.moves.clear();
+        state.moves.append(&mut state.board.gen_moves());
         terminal.draw(|frame| render(frame, &mut state))?;
 
         handle_events(&receiver, &mut state)?;

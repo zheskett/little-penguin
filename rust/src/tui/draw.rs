@@ -11,7 +11,11 @@ use ratatui::symbols::Marker;
 use ratatui::symbols::pixel::OCTANTS;
 use ratatui::widgets::canvas::{Canvas, Painter, Shape};
 
-const HOVER_SQUARE_COLOR: Color = Color::Green;
+const HOVER_SQUARE_COLOR: Color = Color::Rgb(80, 200, 80);
+const SELECT_SQUARE_COLOR: Color = Color::Rgb(180, 100, 20);
+const CLICK_SQUARE_COLOR: Color = Color::Rgb(120, 120, 120);
+const MOVE_SQUARE_COLOR: Color = Color::Rgb(180, 180, 20);
+const CAPTURE_SQUARE_COLOR: Color = Color::Rgb(180, 20, 20);
 const SQUARE_0_COLOR: Color = Color::Rgb(85, 40, 5);
 const SQUARE_1_COLOR: Color = Color::Rgb(180, 145, 120);
 
@@ -133,12 +137,27 @@ fn side_to_color(side: &Side) -> Color {
 }
 
 fn square_to_color(square: Square, state: &AppState) -> Color {
+    if let Some(click) = state.click_square
+        && click == square
+    {
+        return CLICK_SQUARE_COLOR;
+    }
+    if let Some(select) = state.select_square
+        && select == square
+    {
+        return SELECT_SQUARE_COLOR;
+    }
     if let Some(hover) = state.hover_square
         && hover == square
     {
         return HOVER_SQUARE_COLOR;
     }
-
+    if state.capture_squares.contains(&square) {
+        return CAPTURE_SQUARE_COLOR;
+    }
+    if state.move_squares.contains(&square) {
+        return MOVE_SQUARE_COLOR;
+    }
     match (square.idx().0 + square.idx().1) % 2 {
         0 => SQUARE_0_COLOR,
         _ => SQUARE_1_COLOR,
