@@ -1,4 +1,8 @@
+use std::ops::Index;
+
 use color_eyre::eyre::{Ok, bail};
+
+use crate::board::Shift::{self};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum PieceType {
@@ -11,11 +15,48 @@ pub enum PieceType {
     King,
 }
 
+impl<T> Index<PieceType> for [T] {
+    type Output = T;
+
+    fn index(&self, index: PieceType) -> &Self::Output {
+        &self[index as usize]
+    }
+}
+
+impl PieceType {
+    pub const fn is_slider(self) -> bool {
+        matches!(self, PieceType::Bishop | PieceType::Rook | PieceType::Queen)
+    }
+
+    pub const fn is_horizontal_slider(self) -> bool {
+        matches!(self, PieceType::Rook | PieceType::Queen)
+    }
+
+    pub const fn is_diagonal_slider(self) -> bool {
+        matches!(self, PieceType::Bishop | PieceType::Queen)
+    }
+
+    pub const fn can_slide(self, dir: Shift) -> bool {
+        match dir {
+            Shift::North | Shift::East | Shift::South | Shift::West => self.is_horizontal_slider(),
+            _ => self.is_diagonal_slider(),
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum Side {
     #[default]
     White,
     Black,
+}
+
+impl<T> Index<Side> for [T] {
+    type Output = T;
+
+    fn index(&self, index: Side) -> &Self::Output {
+        &self[index as usize]
+    }
 }
 
 impl Side {

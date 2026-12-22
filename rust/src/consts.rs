@@ -12,6 +12,81 @@ pub const PIECES: [PieceType; 6] = [
     PieceType::King,
 ];
 pub const SIDES: [Side; 2] = [Side::White, Side::Black];
+pub const SHIFTS: [Shift; 8] = [
+    Shift::North,
+    Shift::East,
+    Shift::South,
+    Shift::West,
+    Shift::NorthEast,
+    Shift::NorthWest,
+    Shift::SouthEast,
+    Shift::SouthWest,
+];
+
+pub const PAWN_DIRS: [Shift; 2] = [Shift::North, Shift::South];
+
+pub const PAWN_ATTACKS: [[BitBoard; 64]; 2] = {
+    let mut side_moves: [[BitBoard; 64]; 2] = [[0; 64]; 2];
+    let mut s = 0;
+    while s < 2 {
+        let mut i = 0u8;
+        let mut moves: [BitBoard; 64] = [0; 64];
+        while i < 64 {
+            let mut j = 0;
+            let mut bb: BitBoard = 0;
+            while j < 2 {
+                let dir1 = if s == 0 { Shift::North } else { Shift::South };
+                let dir2 = if j == 0 { Shift::East } else { Shift::West };
+                let Some(s1) = Square(i).try_shifted(dir1, 1) else {
+                    j += 1;
+                    continue;
+                };
+                let Some(s2) = s1.try_shifted(dir2, 1) else {
+                    j += 1;
+                    continue;
+                };
+
+                bb |= s2.to_bb();
+
+                j += 1;
+            }
+            moves[i as usize] = bb;
+            i += 1
+        }
+        side_moves[s] = moves;
+        s += 1;
+    }
+    side_moves
+};
+
+pub const PAWN_MOVES: [[BitBoard; 64]; 2] = {
+    let mut side_moves: [[BitBoard; 64]; 2] = [[0; 64]; 2];
+    let mut s = 0;
+    while s < 2 {
+        let mut i = 0u8;
+        let mut moves: [BitBoard; 64] = [0; 64];
+        while i < 64 {
+            let mut bb: BitBoard = 0;
+            let dir = if s == 0 { Shift::North } else { Shift::South };
+            let Some(s1) = Square(i).try_shifted(dir, 1) else {
+                i += 1;
+                continue;
+            };
+
+            bb |= s1.to_bb();
+
+            if Square(i).to_bb() & BB_PAWN_RANKS[s] != 0 {
+                bb |= Square(i).shifted(dir, 2).to_bb();
+            }
+
+            moves[i as usize] = bb;
+            i += 1
+        }
+        side_moves[s] = moves;
+        s += 1;
+    }
+    side_moves
+};
 
 pub const KNIGHT_MOVES: [BitBoard; 64] = {
     let mut i = 0u8;
@@ -73,6 +148,23 @@ pub const KING_MOVES: [BitBoard; 64] = {
     moves
 };
 
+/// [Side, Queen/King]
+pub const CASTLE_BLOCKERS: [[BitBoard; 2]; 2] = [
+    [B1_BB | C1_BB | D1_BB, F1_BB | G1_BB],
+    [B8_BB | C8_BB | D8_BB, F8_BB | G8_BB],
+];
+
+/// [Side, Queen/King]
+pub const CASTLE_MOVEMENT: [[BitBoard; 2]; 2] = [
+    [C1_BB | D1_BB, F1_BB | G1_BB],
+    [C8_BB | D8_BB, F8_BB | G8_BB],
+];
+
+/// [Side, Queen/King]
+pub const CASTLE_DESTS: [[Square; 2]; 2] = [[C1, G1], [C8, G8]];
+
+pub const BB_BACK_RANKS: [BitBoard; 2] = [BB_RANKS[0], BB_RANKS[7]];
+pub const BB_PAWN_RANKS: [BitBoard; 2] = [BB_RANKS[1], BB_RANKS[6]];
 pub const BB_CORNERS: BitBoard = A1_BB | H1_BB | A8_BB | H8_BB;
 pub const BB_RANKS: [BitBoard; 8] = [
     0xFF,

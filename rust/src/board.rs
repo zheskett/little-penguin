@@ -1,6 +1,9 @@
+use std::ops::Index;
+
 use color_eyre::eyre::bail;
 
 use crate::{
+    board::Shift::{East, North, NorthEast, NorthWest, South, SouthEast, SouthWest, West},
     consts::*,
     moves::Move,
     pieces::{PieceType, Side},
@@ -9,6 +12,24 @@ use crate::{
 const UNDO_STACK_SIZE: usize = 32;
 
 pub type BitBoard = u64;
+
+#[allow(dead_code)]
+pub fn fmt_bb(bb: BitBoard) -> String {
+    let mut ret = String::new();
+    for i in 0..8 {
+        for j in (0..8).rev() {
+            ret.push_str(&(((Square::from_idx((i, j)).to_bb() & bb) != 0) as u8).to_string());
+            if j != 0 {
+                ret.push(' ');
+            }
+        }
+        if i != 7 {
+            ret.push('\n');
+        }
+    }
+
+    ret
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Board {
@@ -127,7 +148,10 @@ impl Board {
             }
             let file = if c.eq_ignore_ascii_case(&'q') { 'a' } else { 'h' };
             let rank = if c.is_uppercase() { '1' } else { '8' };
-            self.state.castle_rights |= Square::parse(file, rank).to_bb();
+            let side = if c.is_uppercase() { Side::White } else { Side::Black };
+            // Also only work with correct rooks
+            self.state.castle_rights |=
+                Square::parse(file, rank).to_bb() & self.state.occupied[side];
         }
 
         // En passant
@@ -239,11 +263,6 @@ impl Board {
     }
 
     #[inline]
-    pub const fn is_occupied_by(&self, sq: Square, side: Side) -> bool {
-        sq.to_bb() & self.state.occupied[side as usize] != 0
-    }
-
-    #[inline]
     pub const fn move_piece(&mut self, piece: PieceType, side: Side, from: Square, to: Square) {
         let xor_bb = from.to_bb() | to.to_bb();
         self.state.pieces[piece as usize] ^= xor_bb;
@@ -274,103 +293,6 @@ impl Board {
     }
 }
 
-// Push and Pop moves
-impl Board {
-    pub fn push_encoded(&mut self, uci_str: &str) -> color_eyre::Result<()> {
-        let m = Move::decode(uci_str)?;
-        self.push(m);
-        Ok(())
-    }
-
-    pub fn push(&mut self, m: Move) {
-        let (first, second, mut flags) = m.unpack();
-        let Some(piece) = self.piece_on(first) else {
-            return;
-        };
-        let Some(side) = self.side_on(first) else {
-            return;
-        };
-        let other_side = side.other();
-        let prev_ep = self.state.ep;
-
-        self.undo_stack.push(self.state);
-
-        self.state.ep = None;
-        self.state.fmn += side as i32;
-        self.state.hmc += 1;
-
-        // Castle
-        if piece == PieceType::King {
-            let rank = first.idx().1;
-            self.state.castle_rights &= !BB_RANKS[rank as usize];
-            if first.dist(second) == 2 {
-                let to_file = second.idx().0;
-                let (nflags, rook_from_file, rook_to_file) = if to_file == 2 {
-                    (Move::get_queen_castle(), 0_u8, 3_u8)
-                } else {
-                    (Move::get_king_castle(), 7_u8, 5_u8)
-                };
-                flags = nflags;
-                self.move_piece(
-                    PieceType::Rook,
-                    side,
-                    Square::from_idx((rook_from_file, rank)),
-                    Square::from_idx((rook_to_file, rank)),
-                );
-            }
-        }
-
-        // Promotion
-        let update_piece = m.get_promo_piece().unwrap_or(piece);
-
-        // Capture
-        if self.is_occupied_by(second, other_side) {
-            self.state.hmc = 0;
-            Move::apply_capture(&mut flags);
-            if let Some(other_piece) = self.piece_on(second) {
-                self.remove_piece(other_piece, other_side, second);
-            }
-        }
-
-        if piece == PieceType::Pawn {
-            self.state.hmc = 0;
-            // En Passant
-            if Some(second) == prev_ep {
-                flags = Move::get_ep();
-                let take_sq = second.shifted(
-                    if side == Side::White { Shift::South } else { Shift::North },
-                    1,
-                );
-                self.remove_piece(PieceType::Pawn, other_side, take_sq);
-            }
-            // Double Pawn Push
-            else if first.dist(second) == 2 {
-                flags = Move::get_dp_push();
-                self.state.ep = Some(second.shifted(
-                    if side == Side::White { Shift::South } else { Shift::North },
-                    1,
-                ));
-            }
-        }
-
-        self.move_piece_promo(piece, update_piece, side, first, second);
-        self.state.turn = other_side;
-        self.state.castle_rights &= !(first.to_bb() | second.to_bb());
-        self.state.last_move = Move::new(first, second, flags);
-    }
-
-    pub fn pop(&mut self) -> Move {
-        let Some(last_state) = self.undo_stack.pop() else {
-            return Move::NULL;
-        };
-        self.state = last_state;
-        last_state.last_move
-    }
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub struct Square(pub u8);
-
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum Shift {
     #[default]
@@ -378,6 +300,86 @@ pub enum Shift {
     East,
     South,
     West,
+    NorthEast,
+    NorthWest,
+    SouthEast,
+    SouthWest,
+}
+
+impl<T> Index<Shift> for [T] {
+    type Output = T;
+
+    fn index(&self, index: Shift) -> &Self::Output {
+        &self[index as usize]
+    }
+}
+
+impl Shift {
+    #[inline]
+    pub const fn is_diagonal(self) -> bool {
+        matches!(self, NorthEast | NorthWest | SouthEast | SouthWest)
+    }
+}
+
+impl TryFrom<(i16, i16)> for Shift {
+    type Error = color_eyre::Report;
+
+    fn try_from(value: (i16, i16)) -> color_eyre::Result<Self> {
+        Ok(match value {
+            (0, 1) => North,
+            (1, 0) => East,
+            (0, -1) => South,
+            (-1, 0) => West,
+            (1, 1) => NorthEast,
+            (-1, 1) => NorthWest,
+            (1, -1) => SouthEast,
+            (-1, -1) => SouthWest,
+            _ => bail!("Invalid Direction Tuple: ({}, {})", value.0, value.1),
+        })
+    }
+}
+
+impl TryFrom<usize> for Shift {
+    type Error = color_eyre::Report;
+
+    fn try_from(value: usize) -> color_eyre::Result<Self> {
+        Ok(match value {
+            0 => North,
+            1 => East,
+            2 => South,
+            3 => West,
+            4 => NorthEast,
+            5 => NorthWest,
+            6 => SouthEast,
+            7 => SouthWest,
+            _ => bail!("Invalid Shift Number: {value}"),
+        })
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Square(pub u8);
+
+impl<T> Index<Square> for [T] {
+    type Output = T;
+
+    fn index(&self, index: Square) -> &Self::Output {
+        &self[index.0 as usize]
+    }
+}
+
+// Workaround to allow to_bb on option type
+pub trait ToBitBoard {
+    fn to_bb(&self) -> BitBoard;
+}
+
+impl ToBitBoard for Option<Square> {
+    fn to_bb(&self) -> BitBoard {
+        match self {
+            Some(sq) => sq.to_bb(),
+            None => 0,
+        }
+    }
 }
 
 impl Square {
@@ -434,12 +436,24 @@ impl Square {
         std::cmp::max(file1.abs_diff(file2), rank1.abs_diff(rank2))
     }
 
+    pub fn dir(self, sq: Self) -> Shift {
+        let (from_file, from_rank) = self.idx();
+        let (to_file, to_rank) = sq.idx();
+        let dx = (to_file as i16) - (from_file as i16);
+        let dy = (to_rank as i16) - (from_rank as i16);
+        Shift::try_from((dx.signum(), dy.signum())).unwrap()
+    }
+
     pub const fn shifted(self, dir: Shift, units: u8) -> Self {
         match dir {
             Shift::North => Self(self.0 + 8 * units),
             Shift::East => Self(self.0 + units),
             Shift::South => Self(self.0 - 8 * units),
             Shift::West => Self(self.0 - units),
+            Shift::NorthEast => Self(self.0 + 8 * units + units),
+            Shift::NorthWest => Self(self.0 + 8 * units - units),
+            Shift::SouthEast => Self(self.0 - 8 * units + units),
+            Shift::SouthWest => Self(self.0 - 8 * units - units),
         }
     }
 
@@ -451,6 +465,10 @@ impl Square {
             Shift::East => ((file + units) as i16, rank as i16),
             Shift::South => (file as i16, (rank as i16) - (units as i16)),
             Shift::West => ((file as i16) - (units as i16), rank as i16),
+            Shift::NorthEast => ((file + units) as i16, (rank + units) as i16),
+            Shift::NorthWest => ((file as i16) - (units as i16), (rank + units) as i16),
+            Shift::SouthEast => ((file + units) as i16, (rank as i16) - (units as i16)),
+            Shift::SouthWest => ((file as i16) - (units as i16), (rank as i16) - (units as i16)),
         };
 
         if (new_file < 0 || new_file >= 8) || (new_rank < 0 || new_rank >= 8) {
@@ -487,48 +505,6 @@ mod tests {
         let board1 = Board::new();
         assert2::assert!(
             board1.get_fen() == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        );
-    }
-
-    #[test]
-    fn move1() {
-        let mut board = Board::new();
-        let moves = "e2e4 e7e5 c2c4 b8c6 f1d3 c6b4 e1e2 f8c5 f2f3 d8g5 g2g4 h7h5 h2h4 g5f4 a2a3 \
-            f4g3 g1h3 h5g4 h3g5 g3f2"
-            .split(' ');
-        for m in moves {
-            _ = board.push_encoded(m);
-        }
-        assert2::assert!(
-            board.get_fen()
-                == "r1b1k1nr/pppp1pp1/8/2b1p1N1/1nP1P1pP/P2B1P2/1P1PKq2/RNBQ3R w kq - 2 11"
-        );
-    }
-
-    #[test]
-    fn move2() {
-        let mut board = Board::new();
-        let moves_str = "e2e4 d7d5 d2d3 c7c5 b2b4 g7g5 b1a3 g5g4 f2f4 g4f3 g2g4 f3f2 e1d2 f2g1q h1g1 \
-            d8a5 d2e1 c8f5 e4f5 b8c6 d1f3 e8c8 c1h6 g8h6 f5f6 d5d4 f3c6 c8b8 c6c8 d8c8 b4a5 b7b5 \
-            a5b6 b8a8 b6b7 a8b8 b7c8b b8a8 a1d1 e7e6 d1d2 e6e5 d2e2 e5e4 e2e4 h6f5 e4e8 h7h6 c8e6 \
-            a8b7 e6d5 b7b6 e8a8 b6c7 a8c8 c7d7 c8d8 d7c7 d5a8 c7b6 d8d6 b6a5 a3c4 a5b5 d6b6 b5a4 \
-            c4b2 a4a5 b6b8 a7a6 b8b5 a6b5 b2c4 b5c4 d3c4 a5a4 a2a3 a4a3 c2c3 f5e7 g1g2 a3a4 a8d5 \
-            h6h5 g2a2 a4b3 a2a4 b3b2 a4b4 b2c1 b4a4 d4d3 f1d3 c1b2 a4b4 b2a1 e1d1 a1a2 b4a4 a2b2 \
-            a4b4 b2a1 d3c2 a1a2 b4a4 a2b2 a4b4 b2a1 b4b5 h5h4 b5c5 h4h3 c5a5 a1b2 c4c5 e7g8 c5c6 \
-            g8e7 c6c7 e7g8 c7c8q g8h6 c8b7 b2c3 a5c5 c3d4 b7d7 d4e3 d7e6 e3f2 c5c3 f2g1 c3h3 g1f1 \
-            e6e1";
-
-        let moves: Vec<&str> = moves_str.split(' ').collect();
-        for m in &moves {
-            _ = board.push_encoded(m);
-        }
-        assert2::assert!(board.get_fen() == "5b1r/5p2/5P1n/3B4/6P1/7R/2B4P/3KQk2 b - - 2 68");
-
-        for _ in 0..moves.len() {
-            board.pop();
-        }
-        assert2::assert!(
-            board.get_fen() == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         );
     }
 }

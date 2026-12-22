@@ -37,6 +37,7 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
                 board.reset();
             }
             "position" => position_cmd(tokens, &mut board)?,
+            "go" => go_cmd(tokens, &mut board, lw)?,
             "quit" => break Ok(()),
             _ => continue,
         };
@@ -71,6 +72,25 @@ fn position_cmd(tokens: &[&str], board: &mut Board) -> color_eyre::Result<()> {
         board.push_encoded(m)?;
     }
 
+    Ok(())
+}
+
+fn go_cmd(
+    tokens: &[&str],
+    board: &mut Board,
+    lw: &mut Option<BufWriter<File>>,
+) -> color_eyre::Result<()> {
+    if tokens.is_empty() {
+        todo!();
+    }
+
+    if tokens[0] == "perft" {
+        if tokens.len() != 2 {
+            bail!("Bad Command: go {}", tokens.join(" "));
+        }
+        let depth: i32 = tokens[1].parse()?;
+        send_uci(&board.perft_divide(depth), lw)?;
+    }
     Ok(())
 }
 
