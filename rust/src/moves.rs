@@ -34,6 +34,9 @@ impl Move {
     }
 
     pub fn decode(uci_str: &str) -> color_eyre::Result<Self> {
+        if uci_str == "0000" {
+            return Ok(Move::NULL);
+        }
         if !(4..=5).contains(&uci_str.len()) {
             bail!("Invalid Move: {uci_str}");
         }
@@ -47,6 +50,9 @@ impl Move {
     }
 
     pub fn encode(self) -> String {
+        if self == Move::NULL {
+            return String::from("0000");
+        }
         let mut ret = String::new();
         let first_tup = self.first().to_alg();
         let second_tup = self.second().to_alg();
@@ -174,6 +180,10 @@ impl Board {
     }
 
     pub fn push(&mut self, m: Move) {
+        if m == Move::NULL {
+            return;
+        }
+
         let (first, second, flags) = m.unpack();
         let Some(piece) = self.piece_on(first) else {
             return;

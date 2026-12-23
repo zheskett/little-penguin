@@ -1,13 +1,12 @@
 use std::{
-    fmt,
     fs::File,
     io::{self, BufWriter, Write},
     time::Instant,
 };
 
-use color_eyre::eyre::bail;
+use color_eyre::{self, eyre::bail, eyre::eyre};
 
-use crate::board::Board;
+use crate::{board::Board, engine::core::EngineCore};
 
 const LOG_FILE_DIR: &str = "../log.txt";
 
@@ -15,7 +14,7 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
     let lw =
         if should_log { &mut Some(BufWriter::new(File::create(LOG_FILE_DIR)?)) } else { &mut None };
 
-    let mut board = Board::new();
+    let mut core = EngineCore::new().map_err(|x| eyre!(x))?;
 
     loop {
         let mut input = String::new();
@@ -36,10 +35,10 @@ pub fn uci_loop(should_log: bool) -> color_eyre::Result<()> {
                 send_uci("readyok", lw)?;
             }
             "ucinewgame" => {
-                board.reset();
+                core.board.reset();
             }
-            "position" => position_cmd(tokens, &mut board)?,
-            "go" => go_cmd(tokens, &mut board, lw)?,
+            "position" => position_cmd(tokens, &mut core.board)?,
+            "go" => go_cmd(tokens, &mut core, lw)?,
             "quit" => break Ok(()),
             _ => continue,
         };
@@ -79,11 +78,13 @@ fn position_cmd(tokens: &[&str], board: &mut Board) -> color_eyre::Result<()> {
 
 fn go_cmd(
     tokens: &[&str],
-    board: &mut Board,
+    core: &mut EngineCore,
     lw: &mut Option<BufWriter<File>>,
 ) -> color_eyre::Result<()> {
     if tokens.is_empty() {
-        todo!();
+        let m = core.best_move().map_err(|x| eyre!(x))?.encode();
+        send_uci(&format!("bestmove {m}"), lw)?;
+        return Ok(());
     }
 
     if tokens[0] == "perft" {
@@ -91,7 +92,7 @@ fn go_cmd(
             bail!("Bad Command: go {}", tokens.join(" "));
         }
         let depth: i32 = tokens[1].parse()?;
-        send_uci(&board.perft_divide(depth), lw)?;
+        send_uci(&core.board.perft_divide(depth), lw)?;
     }
 
     if tokens[0] == "bench" {
@@ -101,14 +102,14 @@ fn go_cmd(
         let depth: i32 = tokens[1].parse()?;
 
         let start = Instant::now();
-        let result = board.perft(depth);
+        let result = core.board.perft(depth);
         let dur = start.elapsed();
 
-        let out = &fmt::format(format_args!(
+        let out = &format!(
             "Nodes searched: {}\nNodes per second: {}",
             result,
             to_pretty(result as f64 / dur.as_secs_f64())
-        ));
+        );
         send_uci(out, lw)?;
     }
     Ok(())
