@@ -25,6 +25,7 @@ def export():
         output_names="evals",
         dynamo=True,
         external_data=False,
+        dynamic_shapes=({0: torch.export.Dim("batch", min=1)},),
     )
 
 

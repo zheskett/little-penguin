@@ -81,21 +81,16 @@ fn go_cmd(
     core: &mut EngineCore,
     lw: &mut Option<BufWriter<File>>,
 ) -> color_eyre::Result<()> {
-    if tokens.is_empty() {
-        let m = core.best_move().map_err(|x| eyre!(x))?.encode();
-        send_uci(&format!("bestmove {m}"), lw)?;
-        return Ok(());
-    }
-
-    if tokens[0] == "perft" {
+    if !tokens.is_empty() && tokens[0] == "perft" {
         if tokens.len() != 2 {
             bail!("Bad Command: go {}", tokens.join(" "));
         }
         let depth: i32 = tokens[1].parse()?;
         send_uci(&core.board.perft_divide(depth), lw)?;
+        return Ok(());
     }
 
-    if tokens[0] == "bench" {
+    if !tokens.is_empty() && tokens[0] == "bench" {
         if tokens.len() != 2 {
             bail!("Bad Command: go {}", tokens.join(" "));
         }
@@ -111,7 +106,11 @@ fn go_cmd(
             to_pretty(result as f64 / dur.as_secs_f64())
         );
         send_uci(out, lw)?;
+        return Ok(());
     }
+
+    let m = core.best_move().map_err(|x| eyre!(x))?.encode();
+    send_uci(&format!("bestmove {m}"), lw)?;
     Ok(())
 }
 
