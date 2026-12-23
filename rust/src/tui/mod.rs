@@ -11,6 +11,7 @@ use crate::{
 mod app;
 mod draw;
 mod input;
+mod sound;
 mod ui;
 
 pub const TUI_SQUARE_SIZE: f64 = 13.0;

@@ -1,6 +1,7 @@
 use crate::board::Square;
 use crate::pieces::{PieceType, Side};
 use crate::tui::app::{AppState, xy_to_square};
+use crate::tui::ui::{BORDERED_TUI_SQUARE_SIZE, PROMO_BOX_COLOR, PromoPopup};
 use crate::tui::{PointPair, TUI_BOARD_SIZE, TuiPiece};
 
 use ratatui::Frame;
@@ -11,9 +12,9 @@ use ratatui::symbols::Marker;
 use ratatui::symbols::pixel::OCTANTS;
 use ratatui::widgets::canvas::{Canvas, Painter, Shape};
 
-const HOVER_SQUARE_COLOR: Color = Color::Rgb(80, 200, 80);
+pub const HOVER_SQUARE_COLOR: Color = Color::Rgb(80, 200, 80);
 const SELECT_SQUARE_COLOR: Color = Color::Rgb(180, 100, 20);
-const CLICK_SQUARE_COLOR: Color = Color::Rgb(120, 120, 120);
+pub const CLICK_SQUARE_COLOR: Color = Color::Rgb(120, 120, 120);
 const MOVE_SQUARE_COLOR: Color = Color::Rgb(180, 180, 20);
 const CAPTURE_SQUARE_COLOR: Color = Color::Rgb(180, 20, 20);
 const SQUARE_0_COLOR: Color = Color::Rgb(85, 40, 5);
@@ -85,6 +86,50 @@ pub fn draw_board_bg(buffer: &mut Buffer, state: &AppState) {
                 let sq_color = square_to_color(sq, state);
 
                 if fg_color == Color::Reset {
+                    fg_color = sq_color;
+                } else if fg_color != sq_color {
+                    bg_color = sq_color;
+                }
+
+                if fg_color == sq_color {
+                    mask |= 1u8 << octant;
+                }
+            }
+
+            if cell.symbol() != " " {
+                cell.set_bg(fg_color);
+            } else {
+                cell.set_fg(fg_color)
+                    .set_bg(bg_color)
+                    .set_char(OCTANTS[mask as usize]);
+            }
+        }
+    }
+}
+
+pub fn draw_promo_board_bg(buffer: &mut Buffer, popup: &PromoPopup) {
+    for cell_y in popup.cell_area.top()..popup.cell_area.bottom() {
+        let area_y = (cell_y - popup.cell_area.top()) as usize;
+
+        for cell_x in popup.cell_area.left()..popup.cell_area.right() {
+            let area_x = (cell_x - popup.cell_area.left()) as usize;
+            let cell = &mut buffer[(cell_x, cell_y)];
+
+            let mut mask: u8 = 0;
+            let mut fg_color: Color = PROMO_BOX_COLOR;
+            let mut bg_color: Color = PROMO_BOX_COLOR;
+
+            for octant in 0..8 {
+                let x = ((octant % 2 + area_x * 2) as f64 + 0.5) * popup.octant_size;
+                let y = BORDERED_TUI_SQUARE_SIZE * 4.0
+                    - ((octant / 2 + area_y * 4) as f64 + 0.5) * popup.octant_size;
+
+                let sq_color = popup.xy_to_color((x, y));
+                if sq_color == PROMO_BOX_COLOR {
+                    continue;
+                }
+
+                if fg_color == PROMO_BOX_COLOR {
                     fg_color = sq_color;
                 } else if fg_color != sq_color {
                     bg_color = sq_color;

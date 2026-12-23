@@ -2,15 +2,158 @@ use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
     style::{Color, Style},
+    symbols::Marker,
     text::{Line, Span},
-    widgets::{Block, BorderType, Padding, Paragraph, Wrap},
+    widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap, canvas::Canvas},
 };
 
-use crate::tui::app::AppState;
+use crate::{
+    board::Square,
+    consts::PIECES,
+    moves::Move,
+    pieces::{PieceType, Side},
+    tui::{
+        TUI_SQUARE_SIZE, TuiPiece,
+        app::AppState,
+        draw::{CLICK_SQUARE_COLOR, HOVER_SQUARE_COLOR, draw_promo_board_bg},
+    },
+};
 
 pub const LEFT_INFO_BLOCK_SIZE: u16 = 20;
+pub const BORDERED_TUI_SQUARE_SIZE: f64 = TUI_SQUARE_SIZE + 2.0;
 
+pub const PROMO_BOX_COLOR: Color = Color::Rgb(0x99, 0x6B, 0);
+const BG_SQUARE_COLOR: Color = Color::Rgb(85, 40, 5);
 const KEYBINDS_BOX_COLOR: Color = Color::Magenta;
+
+#[derive(Debug)]
+pub enum PopupType {
+    Promo(PromoPopup),
+}
+
+pub trait Popup: std::fmt::Debug {
+    fn draw(&mut self, frame: &mut Frame, board_area: Rect);
+}
+
+impl Popup for Option<PopupType> {
+    fn draw(&mut self, frame: &mut Frame, board_area: Rect) {
+        let Some(inside) = self else {
+            return;
+        };
+        inside.draw(frame, board_area);
+    }
+}
+
+impl Popup for PopupType {
+    fn draw(&mut self, frame: &mut Frame, board_area: Rect) {
+        match self {
+            PopupType::Promo(promo_popup) => promo_popup.draw(frame, board_area),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct PromoPopup {
+    pub moves: Vec<Move>,
+    pub turn: Side,
+    pub cell_area: Rect,
+    pub octant_size: f64,
+    pub hover_square: Option<Square>,
+    pub click_square: Option<Square>,
+}
+
+impl Popup for PromoPopup {
+    fn draw(&mut self, frame: &mut Frame, board_area: Rect) {
+        let inside = Rect::new(
+            board_area.width / 6 + board_area.x,
+            board_area.height / 6 + board_area.y,
+            (2 * board_area.width) / 3,
+            board_area.height / 2,
+        );
+        (self.cell_area, self.octant_size) = calc_inside_canvas(inside);
+        let outside = Rect::new(
+            self.cell_area.x - 1,
+            self.cell_area.y - 1,
+            self.cell_area.width + 2,
+            self.cell_area.height + 2,
+        );
+
+        frame.render_widget(Clear, outside);
+        frame.render_widget(
+            Block::bordered()
+                .border_type(BorderType::Rounded)
+                .title("Promote Piece")
+                .style(Style::new().bg(PROMO_BOX_COLOR)),
+            outside,
+        );
+
+        let half_octant = self.octant_size / 2.0;
+        let bounds_x = [half_octant, 4.0 * BORDERED_TUI_SQUARE_SIZE - half_octant];
+        let bounds_y = [half_octant, BORDERED_TUI_SQUARE_SIZE - half_octant];
+        let canvas = Canvas::default()
+            .x_bounds(bounds_x)
+            .y_bounds(bounds_y)
+            .marker(Marker::Octant)
+            .paint(|ctx| {
+                for (i, &p) in PIECES[PieceType::Knight as usize..=PieceType::Queen as usize]
+                    .iter()
+                    .enumerate()
+                {
+                    let tui_p = TuiPiece {
+                        class: p,
+                        side: self.turn,
+                        square: Square(i as u8),
+                        coords: (i as f64 * BORDERED_TUI_SQUARE_SIZE + 3.0, 3.0),
+                    };
+                    ctx.draw(&tui_p);
+                }
+            });
+        frame.render_widget(canvas, self.cell_area);
+
+        draw_promo_board_bg(frame.buffer_mut(), self);
+    }
+}
+
+impl PromoPopup {
+    pub fn xy_to_color(&self, xy: (f64, f64)) -> Color {
+        let file = (xy.0 / BORDERED_TUI_SQUARE_SIZE).floor();
+        let rank = (xy.1 / BORDERED_TUI_SQUARE_SIZE).floor();
+        let diff_x = xy.0 - file * BORDERED_TUI_SQUARE_SIZE;
+        let diff_y = xy.1 - rank * BORDERED_TUI_SQUARE_SIZE;
+
+        let in_center = (1.0..BORDERED_TUI_SQUARE_SIZE - 1.0).contains(&diff_x)
+            && (1.0..BORDERED_TUI_SQUARE_SIZE - 1.0).contains(&diff_y);
+
+        if !in_center {
+            return PROMO_BOX_COLOR;
+        }
+
+        let sq = Square::from_idx((file as u8, 0));
+        if Some(sq) == self.click_square {
+            return CLICK_SQUARE_COLOR;
+        }
+        if Some(sq) == self.hover_square {
+            return HOVER_SQUARE_COLOR;
+        }
+
+        BG_SQUARE_COLOR
+    }
+
+    pub fn cell_to_square(&self, cell_x: u16, cell_y: u16) -> Option<Square> {
+        let area_x = (cell_x as i16 - self.cell_area.left() as i16) as f64;
+        let area_y = (cell_y as i16 - self.cell_area.top() as i16) as f64;
+        let x = (area_x * 2.0 + 0.5) * self.octant_size;
+        let y = BORDERED_TUI_SQUARE_SIZE - (area_y * 4.0 + 2.5) * self.octant_size;
+        let file = (x / BORDERED_TUI_SQUARE_SIZE).floor() as i32;
+        let rank = (y / BORDERED_TUI_SQUARE_SIZE).floor() as i32;
+
+        if (0..4).contains(&file) && (0..1).contains(&rank) {
+            return Some(Square::from_idx((file as u8, rank as u8)));
+        }
+
+        None
+    }
+}
 
 pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     let bot_layout = Layout::horizontal([Constraint::Ratio(1, 8); 8]);
@@ -85,4 +228,19 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
         .wrap(Wrap { trim: true });
 
     frame.render_widget(keybinds_par, left_rect);
+}
+
+fn calc_inside_canvas(area: Rect) -> (Rect, f64) {
+    let x_cells = (area.width / 2) * 2;
+    let y_cells = area.width / 8;
+
+    let cell_area = Rect {
+        x: area.x + (area.width - x_cells) / 2,
+        y: area.y + (area.height - y_cells) / 2,
+        width: x_cells,
+        height: y_cells,
+    };
+    let octant_size = BORDERED_TUI_SQUARE_SIZE * 4.0 / (x_cells as f64 * 2.0);
+
+    (cell_area, octant_size)
 }

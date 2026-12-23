@@ -15,7 +15,8 @@ use crate::{
         TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig,
         draw::{draw_board_bg, render_canvas},
         input::{handle_input, poll_input},
-        ui::{LEFT_INFO_BLOCK_SIZE, draw_info_blocks, draw_rank_file},
+        sound::SoundHandler,
+        ui::{LEFT_INFO_BLOCK_SIZE, Popup, PopupType, draw_info_blocks, draw_rank_file},
     },
 };
 
@@ -23,7 +24,7 @@ pub enum AppEvent {
     Input(crossterm::event::Event),
 }
 
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default)]
 pub struct AppState {
     pub board: Board,
     pub config: TuiConfig,
@@ -36,13 +37,15 @@ pub struct AppState {
     pub capture_squares: Vec<Square>,
     pub moves: Vec<Move>,
 
-    pub close: bool,
+    pub sound_handler: SoundHandler,
+
+    pub popup: Option<PopupType>,
+    pub should_close: bool,
 }
 
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     let mut state = AppState {
-        board: Board::new(),
-        flipped: false,
+        board: Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")?,
         ..Default::default()
     };
     let (sender, receiver) = mpsc::channel::<AppEvent>();
@@ -56,7 +59,7 @@ pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
 
         handle_events(&receiver, &mut state)?;
 
-        if state.close {
+        if state.should_close {
             break Ok(());
         }
     }
@@ -109,6 +112,8 @@ fn render(frame: &mut Frame, state: &mut AppState) {
     draw_board_bg(frame.buffer_mut(), state);
     draw_rank_file(frame, state);
     draw_info_blocks(frame, state);
+
+    state.popup.draw(frame, state.config.cell_area);
 }
 
 fn calc_canvas_config(area: Rect, full_width: u16) -> (Rect, f64) {

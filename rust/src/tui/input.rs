@@ -2,7 +2,16 @@ use std::sync::mpsc;
 
 use crossterm::event::KeyModifiers;
 
-use crate::tui::app::{AppEvent, AppState, cell_to_xy, xy_to_square};
+use crate::{
+    board::Square,
+    moves::Move,
+    pieces::PieceType,
+    tui::{
+        app::{AppEvent, AppState, cell_to_xy, xy_to_square},
+        sound::AppSound,
+        ui::{PopupType, PromoPopup},
+    },
+};
 
 pub fn poll_input(sender: &mpsc::Sender<AppEvent>) -> color_eyre::Result<()> {
     loop {
@@ -28,7 +37,7 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         && key_event.modifiers.contains(KeyModifiers::CONTROL)
         && key_event.is_press()
     {
-        state.close = true;
+        state.should_close = true;
         return;
     }
 
@@ -36,17 +45,23 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         return;
     }
 
-    state.close |= key_event.code.is_char('q');
+    state.should_close |= key_event.code.is_char('q');
     state.flipped ^= key_event.code.is_char('f');
 }
 
 fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
-    let cell_x = mouse_event.column;
-    let cell_y = mouse_event.row;
-    if mouse_event.kind.is_moved() {
-        state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+    if state.popup.is_some() {
+        handle_popup_input(mouse_event, state);
         return;
     }
+
+    if mouse_event.kind.is_drag() {
+        return;
+    }
+
+    let cell_x = mouse_event.column;
+    let cell_y = mouse_event.row;
+    state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
 
     if mouse_event.kind.is_down() {
         state.click_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
@@ -56,7 +71,6 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
     if mouse_event.kind.is_up() {
         let prev_click = state.click_square;
         state.click_square = None;
-        state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
 
         let candidate = xy_to_square(cell_to_xy(cell_x, cell_y, state));
         if candidate == prev_click
@@ -89,12 +103,91 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
                 .iter()
                 .find(|m| m.first() == state.select_square.unwrap() && m.second() == sq)
                 .unwrap();
-            // TODO: Handle Promotions
-            state.board.push(*m);
+
+            if m.is_capture() {
+                state.sound_handler.play_sound(AppSound::Move);
+            } else {
+                state.sound_handler.play_sound(AppSound::Capture);
+            }
+
+            if m.is_promo() {
+                state.board.push(Move::new(
+                    m.first(),
+                    m.second(),
+                    if m.is_capture() { Move::get_capture() } else { 0 },
+                ));
+                state.hover_square = None;
+
+                let promo_popup =
+                    PromoPopup {
+                        moves: Vec::from_iter(state.moves.iter().copied().filter(|m| {
+                            m.first() == state.select_square.unwrap() && m.second() == sq
+                        })),
+                        turn: state.board.state.turn.other(),
+                        ..Default::default()
+                    };
+                state.popup = Some(PopupType::Promo(promo_popup));
+            } else {
+                state.board.push(*m);
+            }
         }
 
         state.select_square = None;
         state.move_squares.clear();
         state.capture_squares.clear();
+    }
+}
+
+fn handle_promo_popup(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
+    let PopupType::Promo(popup) = state.popup.as_mut().unwrap();
+    let cell_x = mouse_event.column;
+    let cell_y = mouse_event.row;
+
+    if mouse_event.kind.is_drag() {
+        return;
+    }
+
+    popup.hover_square = popup.cell_to_square(cell_x, cell_y);
+    if mouse_event.kind.is_down() {
+        popup.click_square = popup.cell_to_square(cell_x, cell_y);
+        return;
+    }
+
+    if mouse_event.kind.is_up() {
+        let prev_click = popup.click_square;
+        popup.click_square = None;
+
+        let candidate = popup.cell_to_square(cell_x, cell_y);
+        if candidate == prev_click
+            && let Some(sq) = candidate
+        {
+            let promo = match sq {
+                Square(0) => PieceType::Knight,
+                Square(1) => PieceType::Bishop,
+                Square(2) => PieceType::Rook,
+                _ => PieceType::Queen,
+            };
+            let &m = popup
+                .moves
+                .iter()
+                .find(|x| x.get_promo_piece() == Some(promo))
+                .unwrap();
+            state.board.pop();
+            state.board.push(m);
+            state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
+            state.popup = None;
+        }
+    }
+}
+
+fn handle_popup_input(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
+    let Some(popup) = &mut state.popup else {
+        return;
+    };
+
+    match popup {
+        PopupType::Promo(_) => {
+            handle_promo_popup(mouse_event, state);
+        }
     }
 }
