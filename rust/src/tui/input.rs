@@ -45,8 +45,37 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         return;
     }
 
-    state.should_close |= key_event.code.is_char('q');
-    state.flipped ^= key_event.code.is_char('f');
+    if key_event.code.is_char('f') {
+        state.flipped = !state.flipped;
+        state.hover_square = None;
+        state.select_square = None;
+        state.click_square = None;
+        state.move_squares.clear();
+        state.capture_squares.clear();
+        return;
+    }
+
+    if key_event.code.is_char('r') && !state.awaiting_penguin && !state.popup.is_some() {
+        state.select_square = None;
+        state.click_square = None;
+        state.move_squares.clear();
+        state.capture_squares.clear();
+        state.board.reset();
+        return;
+    }
+
+    if key_event.code.is_char(' ') && !state.awaiting_penguin && !state.popup.is_some() {
+        state.select_square = None;
+        state.click_square = None;
+        state.move_squares.clear();
+        state.capture_squares.clear();
+
+        _ = state.uci_handler.send(&state.board.get_full_uci());
+        _ = state.uci_handler.send("go");
+        state.awaiting_penguin = true;
+    }
+
+    state.should_close |= key_event.code.is_char('q') && !state.awaiting_penguin;
 }
 
 fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
@@ -63,6 +92,10 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
     let cell_y = mouse_event.row;
     state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
 
+    if state.awaiting_penguin {
+        return;
+    }
+
     if mouse_event.kind.is_down() {
         state.click_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
         return;
@@ -74,7 +107,7 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
 
         let candidate = xy_to_square(cell_to_xy(cell_x, cell_y, state));
         if candidate == prev_click
-            && let Some(sq) = candidate
+            && let Some(sq) = candidate.map(|sq| state.auto_flip(sq))
             && state.board.piece_on(sq).is_some()
             && sq.to_bb() & state.board.state.occupied[state.board.state.turn] != 0
         {
@@ -85,11 +118,11 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
             let valid_moves = state.moves.iter().filter(|m| m.first() == sq);
             for m in valid_moves {
                 if m.is_capture() {
-                    state.capture_squares.push(m.second());
+                    state.capture_squares.push(state.auto_flip(m.second()));
                     continue;
                 }
 
-                state.move_squares.push(m.second());
+                state.move_squares.push(state.auto_flip(m.second()));
             }
             return;
         }
@@ -101,7 +134,10 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
             let m = state
                 .moves
                 .iter()
-                .find(|m| m.first() == state.select_square.unwrap() && m.second() == sq)
+                .find(|m| {
+                    state.auto_flip(m.first()) == state.select_square.unwrap()
+                        && state.auto_flip(m.second()) == sq
+                })
                 .unwrap();
 
             if m.is_capture() {
@@ -118,14 +154,14 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
                 ));
                 state.hover_square = None;
 
-                let promo_popup =
-                    PromoPopup {
-                        moves: Vec::from_iter(state.moves.iter().copied().filter(|m| {
-                            m.first() == state.select_square.unwrap() && m.second() == sq
-                        })),
-                        turn: state.board.state.turn.other(),
-                        ..Default::default()
-                    };
+                let promo_popup = PromoPopup {
+                    moves: Vec::from_iter(state.moves.iter().copied().filter(|m| {
+                        state.auto_flip(m.first()) == state.select_square.unwrap()
+                            && state.auto_flip(m.second()) == sq
+                    })),
+                    turn: state.board.state.turn.other(),
+                    ..Default::default()
+                };
                 state.popup = Some(PopupType::Promo(promo_popup));
             } else {
                 state.board.push(*m);

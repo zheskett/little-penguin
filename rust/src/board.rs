@@ -242,6 +242,29 @@ impl Board {
         res
     }
 
+    pub fn get_full_uci(&self) -> String {
+        let mut ret = String::from("position fen ");
+        if self.undo_stack.is_empty() {
+            ret.push_str(&self.get_fen());
+            return ret;
+        }
+        let og_board = Board {
+            state: *self.undo_stack.first().unwrap(),
+            ..Default::default()
+        };
+        ret.push_str(&og_board.get_fen());
+
+        ret.push_str(" moves");
+
+        for st in self.undo_stack.iter().skip(1) {
+            ret.push_str(&format!(" {}", st.last_move.encode()));
+        }
+
+        ret.push_str(&format!(" {}", self.state.last_move.encode()));
+
+        ret
+    }
+
     pub fn piece_on(&self, sq: Square) -> Option<PieceType> {
         let sq_bb = sq.to_bb();
         for (i, b) in self.state.pieces.iter().enumerate() {

@@ -16,12 +16,14 @@ use crate::{
         draw::{draw_board_bg, render_canvas},
         input::{handle_input, poll_input},
         sound::SoundHandler,
+        uci::UciHandler,
         ui::{LEFT_INFO_BLOCK_SIZE, Popup, PopupType, draw_info_blocks, draw_rank_file},
     },
 };
 
 pub enum AppEvent {
     Input(crossterm::event::Event),
+    Uci(String),
 }
 
 #[derive(Debug, Default)]
@@ -38,9 +40,22 @@ pub struct AppState {
     pub moves: Vec<Move>,
 
     pub sound_handler: SoundHandler,
+    pub uci_handler: UciHandler,
 
     pub popup: Option<PopupType>,
+    pub awaiting_penguin: bool,
     pub should_close: bool,
+}
+
+impl AppState {
+    pub fn auto_flip(&self, sq: Square) -> Square {
+        if self.flipped {
+            let (file, rank) = sq.idx();
+            return Square::from_idx((7 - file, 7 - rank));
+        }
+
+        sq
+    }
 }
 
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
@@ -50,6 +65,7 @@ pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     };
     let (sender, receiver) = mpsc::channel::<AppEvent>();
 
+    state.uci_handler.init(sender.clone())?;
     thread::spawn(move || -> color_eyre::Result<()> { poll_input(&sender) });
 
     loop {
@@ -90,6 +106,10 @@ fn handle_events(
 ) -> color_eyre::Result<(), RecvError> {
     match receiver.recv()? {
         AppEvent::Input(event) => handle_input(&event, state),
+        AppEvent::Uci(m_enc) => {
+            state.awaiting_penguin = false;
+            _ = state.board.push_encoded(&m_enc);
+        }
     }
 
     Ok(())

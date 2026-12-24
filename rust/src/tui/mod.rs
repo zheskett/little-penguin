@@ -12,6 +12,7 @@ mod app;
 mod draw;
 mod input;
 mod sound;
+mod uci;
 mod ui;
 
 pub const TUI_SQUARE_SIZE: f64 = 13.0;

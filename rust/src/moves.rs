@@ -161,6 +161,9 @@ impl Move {
 impl Board {
     pub fn push_encoded(&mut self, uci_str: &str) -> color_eyre::Result<()> {
         let m = Move::decode(uci_str)?;
+        if m == Move::NULL {
+            return Ok(());
+        }
         let moves = self.gen_moves();
         let selected: Vec<&Move> = moves
             .iter()

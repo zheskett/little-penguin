@@ -205,7 +205,7 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
     )
     .layout(&Layout::horizontal([Constraint::Length(LEFT_INFO_BLOCK_SIZE - 2)]).flex(Flex::Center));
 
-    let layout = Layout::vertical([Constraint::Max(2), Constraint::Length(4)]);
+    let layout = Layout::vertical([Constraint::Max(2), Constraint::Length(6)]);
     let [_, left_rect] = centered.layout(&layout);
 
     let text: Vec<Line> = vec![
@@ -216,6 +216,14 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
         Line::from(vec![
             Span::styled("f", Style::new().white().bold().underlined()),
             Span::styled(" - Flip Board", Style::new().white().not_bold()),
+        ]),
+        Line::from(vec![
+            Span::styled("r", Style::new().white().bold().underlined()),
+            Span::styled(" - Reset", Style::new().white().not_bold()),
+        ]),
+        Line::from(vec![
+            Span::styled("␣", Style::new().white().bold()),
+            Span::styled(" - Go Penguin", Style::new().white().not_bold()),
         ]),
     ];
     let keybinds_block = Block::bordered()
