@@ -3,12 +3,12 @@ use ratatui::{
     layout::{Constraint, Flex, Layout, Rect},
     style::{Color, Style},
     symbols::Marker,
-    text::{Line, Span},
+    text::{Line, Span, Text},
     widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap, canvas::Canvas},
 };
 
 use crate::{
-    board::Square,
+    board::{GameFlag, Square},
     consts::PIECES,
     moves::Move,
     pieces::{PieceType, Side},
@@ -26,9 +26,12 @@ pub const PROMO_BOX_COLOR: Color = Color::Rgb(0x99, 0x6B, 0);
 const BG_SQUARE_COLOR: Color = Color::Rgb(85, 40, 5);
 const KEYBINDS_BOX_COLOR: Color = Color::Magenta;
 
+const OVER_POPUP_COLOR: Color = Color::Rgb(0xCC, 0x11, 0x11);
+
 #[derive(Debug)]
 pub enum PopupType {
     Promo(PromoPopup),
+    Over(OverPopup),
 }
 
 pub trait Popup: std::fmt::Debug {
@@ -48,6 +51,7 @@ impl Popup for PopupType {
     fn draw(&mut self, frame: &mut Frame, board_area: Rect) {
         match self {
             PopupType::Promo(promo_popup) => promo_popup.draw(frame, board_area),
+            PopupType::Over(over_popup) => over_popup.draw(frame, board_area),
         }
     }
 }
@@ -152,6 +156,51 @@ impl PromoPopup {
         }
 
         None
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct OverPopup {
+    pub turn: Side,
+    pub flag: GameFlag,
+}
+
+impl Popup for OverPopup {
+    fn draw(&mut self, frame: &mut Frame, board_area: Rect) {
+        let inside = Rect::new(
+            board_area.width / 3 + board_area.x,
+            board_area.height / 6 + board_area.y,
+            board_area.width / 3,
+            6,
+        );
+
+        let color_str = if self.turn == Side::White { "Black" } else { "White" };
+        let over_str = if self.flag.is_loss() {
+            format!("{color_str} wins via {}", self.flag)
+        } else {
+            format!("Tie via {}", self.flag)
+        };
+        let lines: Vec<Line> = vec![
+            Line::from(vec![Span::styled("Game Over", Style::new().white().bold())]),
+            Line::from(vec![Span::styled(
+                over_str,
+                Style::new().white().bold().underlined(),
+            )]),
+            Line::from(vec![Span::default()]),
+            Line::from(vec![
+                Span::styled("r", Style::new().white().bold().underlined()),
+                Span::styled(" - Reset", Style::new().white().not_bold()),
+            ]),
+        ];
+
+        let paragraph = Paragraph::new(Text::from(lines));
+        frame.render_widget(Clear, inside);
+        frame.render_widget(
+            paragraph
+                .block(Block::bordered().style(Style::new().bg(OVER_POPUP_COLOR)))
+                .centered(),
+            inside,
+        );
     }
 }
 

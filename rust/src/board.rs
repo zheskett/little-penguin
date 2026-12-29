@@ -1,10 +1,11 @@
-use std::ops::Index;
+use std::{fmt::Display, ops::Index};
 
 use color_eyre::eyre::bail;
 
 use crate::{
     board::Shift::{East, North, NorthEast, NorthWest, South, SouthEast, SouthWest, West},
     consts::*,
+    movegen::MoveGen,
     moves::Move,
     pieces::{PieceType, Side},
 };
@@ -32,13 +33,60 @@ pub fn fmt_bb(bb: BitBoard) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Board {
+pub(crate) struct Board {
     pub state: BoardState,
     pub undo_stack: Vec<BoardState>,
+    moves: Option<Vec<Move>>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(crate) enum GameFlag {
+    #[default]
+    Normal,
+    Check,
+    Checkmate,
+    Stalemate,
+    ThreefoldRepetition,
+    InsufficientMaterial,
+    FiftyMoves,
+}
+
+impl Display for GameFlag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GameFlag::Normal => write!(f, "Normal"),
+            GameFlag::Check => write!(f, "Check"),
+            GameFlag::Checkmate => write!(f, "Checkmate"),
+            GameFlag::Stalemate => write!(f, "Stalemate"),
+            GameFlag::ThreefoldRepetition => write!(f, "Threefold Repetition"),
+            GameFlag::InsufficientMaterial => write!(f, "Insufficient Material"),
+            GameFlag::FiftyMoves => write!(f, "Fifty Moves"),
+        }
+    }
+}
+
+impl GameFlag {
+    pub fn is_draw(self) -> bool {
+        matches!(
+            self,
+            GameFlag::Stalemate
+                | GameFlag::InsufficientMaterial
+                | GameFlag::ThreefoldRepetition
+                | GameFlag::FiftyMoves
+        )
+    }
+
+    pub fn is_loss(self) -> bool {
+        matches!(self, GameFlag::Checkmate)
+    }
+
+    pub fn is_over(self) -> bool {
+        self.is_draw() || self.is_loss()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BoardState {
+pub(crate) struct BoardState {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],
     pub turn: Side,
@@ -47,6 +95,8 @@ pub struct BoardState {
     pub hmc: i32,
     pub fmn: i32,
     pub last_move: Move,
+    pub game_flag: Option<GameFlag>,
+    pub repetition: u8,
 }
 
 impl Default for BoardState {
@@ -60,7 +110,42 @@ impl Default for BoardState {
             hmc: Default::default(),
             fmn: 1,
             last_move: Move::NULL,
+            game_flag: Default::default(),
+            repetition: Default::default(),
         }
+    }
+}
+
+impl BoardState {
+    pub fn piece_on(&self, sq: Square) -> Option<PieceType> {
+        let sq_bb = sq.to_bb();
+        for (i, b) in self.pieces.iter().enumerate() {
+            if b & sq_bb != 0 {
+                return Some(PIECES[i]);
+            }
+        }
+
+        None
+    }
+
+    pub fn side_on(&self, sq: Square) -> Option<Side> {
+        let sq_bb = sq.to_bb();
+        for (i, b) in self.occupied.iter().enumerate() {
+            if b & sq_bb != 0 {
+                return Some(SIDES[i]);
+            }
+        }
+
+        None
+    }
+
+    #[inline]
+    pub fn cmp_pos(&self, other: &Self) -> bool {
+        self.turn == other.turn
+            && self.pieces == other.pieces
+            && self.occupied == other.occupied
+            && self.ep == other.ep
+            && self.castle_rights == other.castle_rights
     }
 }
 
@@ -69,6 +154,7 @@ impl Default for Board {
         Self {
             state: Default::default(),
             undo_stack: Vec::with_capacity(UNDO_STACK_SIZE),
+            moves: Default::default(),
         }
     }
 }
@@ -80,7 +166,6 @@ impl Board {
         board
     }
 
-    #[allow(dead_code)]
     pub fn from_fen(fen_str: &str) -> color_eyre::Result<Self> {
         let mut b = Self::default();
         b.set_fen(fen_str)?;
@@ -159,6 +244,7 @@ impl Board {
         let ep_str: Vec<char> = parts[3].chars().collect();
         if ep_str.len() == 2 {
             self.state.ep = Some(Square::try_parse(ep_str[0], ep_str[1])?);
+            self.state.ep = self.state.ep.map_or_default(|x| self.calc_ep(x));
         }
 
         // Half Move clock
@@ -169,7 +255,6 @@ impl Board {
         Ok(())
     }
 
-    #[allow(dead_code)]
     pub fn get_fen(&self) -> String {
         let mut res = String::new();
 
@@ -266,24 +351,10 @@ impl Board {
     }
 
     pub fn piece_on(&self, sq: Square) -> Option<PieceType> {
-        let sq_bb = sq.to_bb();
-        for (i, b) in self.state.pieces.iter().enumerate() {
-            if b & sq_bb != 0 {
-                return Some(PIECES[i]);
-            }
-        }
-
-        None
+        self.state.piece_on(sq)
     }
     pub fn side_on(&self, sq: Square) -> Option<Side> {
-        let sq_bb = sq.to_bb();
-        for (i, b) in self.state.occupied.iter().enumerate() {
-            if b & sq_bb != 0 {
-                return Some(SIDES[i]);
-            }
-        }
-
-        None
+        self.state.side_on(sq)
     }
 
     #[inline]
@@ -315,10 +386,98 @@ impl Board {
         self.state.pieces[piece as usize] &= not_from_bb;
         self.state.occupied[side as usize] &= not_from_bb;
     }
+
+    /// Returns true if updated and moves contains an EP move
+    pub fn update(&mut self) -> bool {
+        if self.moves.is_some() {
+            return false;
+        }
+
+        if self.state.repetition >= 2 {
+            self.moves = Some(Vec::new());
+            self.state.game_flag = Some(GameFlag::ThreefoldRepetition);
+            return false;
+        }
+
+        if self.is_insufficient_material() {
+            self.moves = Some(Vec::new());
+            self.state.game_flag = Some(GameFlag::InsufficientMaterial);
+            return false;
+        }
+
+        let mg = MoveGen::gen_moves(&self.state);
+        self.moves = Some(mg.moves);
+        self.state.game_flag = Some(mg.flag);
+        if !self.moves.as_deref().unwrap().is_empty() && self.state.hmc >= 100 {
+            self.state.game_flag = Some(GameFlag::FiftyMoves);
+        }
+
+        mg.has_ep
+    }
+
+    pub fn moves(&mut self) -> &[Move] {
+        if self.moves.is_none() {
+            self.update();
+        }
+
+        self.moves.as_deref().unwrap()
+    }
+
+    pub fn take_moves(&mut self) -> Vec<Move> {
+        self.update();
+        self.moves.take().unwrap()
+    }
+
+    pub fn empty_moves(&mut self) {
+        self.moves = None
+    }
+
+    pub fn is_draw(&mut self) -> bool {
+        self.update();
+        self.state.game_flag.unwrap().is_draw()
+    }
+
+    pub fn is_loss(&mut self) -> bool {
+        self.update();
+        self.state.game_flag.unwrap().is_loss()
+    }
+
+    pub fn is_over(&mut self) -> bool {
+        self.update();
+        self.state.game_flag.unwrap().is_over()
+    }
+
+    /// Assumes the 2 kings are on the board
+    fn is_insufficient_material(&self) -> bool {
+        if self.state.pieces[PieceType::Pawn]
+            | self.state.pieces[PieceType::Rook]
+            | self.state.pieces[PieceType::Queen]
+            > 0
+        {
+            return false;
+        }
+
+        let knights = self.state.pieces[PieceType::Knight].count_ones();
+        if knights >= 2 {
+            return false;
+        }
+
+        // All bishops on same color squares (unless there is a knight)
+        if self.state.pieces[PieceType::Bishop] > 0 && knights >= 1 {
+            return false;
+        }
+        if self.state.pieces[PieceType::Bishop] & BB_LIGHT_SQUARES > 0
+            && self.state.pieces[PieceType::Bishop] & BB_DARK_SQUARES > 0
+        {
+            return false;
+        }
+
+        true
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub enum Shift {
+pub(crate) enum Shift {
     #[default]
     North,
     East,
@@ -335,13 +494,6 @@ impl<T> Index<Shift> for [T] {
 
     fn index(&self, index: Shift) -> &Self::Output {
         &self[index as usize]
-    }
-}
-
-impl Shift {
-    #[inline]
-    pub const fn is_diagonal(self) -> bool {
-        matches!(self, NorthEast | NorthWest | SouthEast | SouthWest)
     }
 }
 
@@ -382,7 +534,7 @@ impl TryFrom<usize> for Shift {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub struct Square(pub u8);
+pub(crate) struct Square(pub u8);
 
 impl<T> Index<Square> for [T] {
     type Output = T;
@@ -500,6 +652,16 @@ impl Square {
         }
 
         Some(Square::from_idx((new_file as u8, new_rank as u8)))
+    }
+
+    #[inline]
+    pub const fn flipped_y(self) -> Self {
+        Square(self.0 ^ 56)
+    }
+    #[allow(dead_code)]
+    #[inline]
+    pub const fn flipped_x(self) -> Self {
+        Square(self.0 ^ 7)
     }
 }
 

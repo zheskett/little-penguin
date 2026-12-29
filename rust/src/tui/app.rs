@@ -10,14 +10,13 @@ use ratatui::{
 
 use crate::{
     board::{Board, Square},
-    moves::Move,
     tui::{
         TUI_BOARD_SIZE, TUI_SQUARE_SIZE, TuiConfig,
         draw::{draw_board_bg, render_canvas},
         input::{handle_input, poll_input},
         sound::SoundHandler,
         uci::UciHandler,
-        ui::{LEFT_INFO_BLOCK_SIZE, Popup, PopupType, draw_info_blocks, draw_rank_file},
+        ui::{LEFT_INFO_BLOCK_SIZE, OverPopup, Popup, PopupType, draw_info_blocks, draw_rank_file},
     },
 };
 
@@ -37,7 +36,6 @@ pub struct AppState {
     pub select_square: Option<Square>,
     pub move_squares: Vec<Square>,
     pub capture_squares: Vec<Square>,
-    pub moves: Vec<Move>,
 
     pub sound_handler: SoundHandler,
     pub uci_handler: UciHandler,
@@ -69,8 +67,12 @@ pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     thread::spawn(move || -> color_eyre::Result<()> { poll_input(&sender) });
 
     loop {
-        state.moves.clear();
-        state.moves.append(&mut state.board.gen_moves());
+        if state.board.is_over() {
+            state.popup = Some(PopupType::Over(OverPopup {
+                turn: state.board.state.turn,
+                flag: state.board.state.game_flag.unwrap(),
+            }));
+        }
         terminal.draw(|frame| render(frame, &mut state))?;
 
         handle_events(&receiver, &mut state)?;

@@ -5,7 +5,7 @@ mod moves;
 mod pieces;
 mod tui;
 
-pub mod consts;
+mod consts;
 
 fn main() -> color_eyre::Result<()> {
     #[cfg(debug_assertions)]

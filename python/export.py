@@ -7,13 +7,13 @@ from network import ChessNet
 def export():
     network = ChessNet()
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    network_path = os.path.join(base_dir, "../networks/penguin.pt")
+    network_path = os.path.join(base_dir, "../networks/chess_net.pt")
     network.load_state_dict(
         torch.load(network_path, map_location="cpu", weights_only=True)
     )
     network.eval()
 
-    x = torch.zeros((1, 12, 8, 8), dtype=torch.float32)
+    x = torch.zeros((1, 14, 8, 8), dtype=torch.float32)
     with torch.inference_mode():
         print("Zero Score: ", network(x).item())
 

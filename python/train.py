@@ -1,15 +1,14 @@
 import os
 from pathlib import Path
 
+import config as C
 import rich
 import torch
+from dataset import ChunkBatchSampler, PositionSet
+from network import ChessNet
 from torch import nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-
-import config as C
-from dataset import ChunkBatchSampler, PositionSet
-from network import ChessNet
 from util import get_device_name
 
 
@@ -75,15 +74,16 @@ def train_loop(
             leave=False,
             colour="red",
         ):
-            board_tensor, win_vector_tensor = batch
+            board_tensor, win_vector_tensor, _ = batch
             board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
                 torch.float32
             )
             win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
 
             opt.zero_grad()
-            pred = network(board_tensor)
-            loss = loss_fn(pred, win_vector_tensor)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=on_cuda):
+                pred = network(board_tensor)
+            loss = loss_fn(pred.float(), win_vector_tensor)
             loss.backward()
             opt.step()
 
@@ -95,14 +95,15 @@ def train_loop(
         network.eval()
         with torch.no_grad():
             for batch in tqdm(v_loader, desc="Validation", leave=False, colour="green"):
-                board_tensor, win_vector_tensor = batch
+                board_tensor, win_vector_tensor, _ = batch
                 board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
                     torch.float32
                 )
                 win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
-                pred = network(board_tensor)
+                with torch.autocast(device.type, dtype=torch.bfloat16, enabled=on_cuda):
+                    pred = network(board_tensor)
 
-                v_loss += loss_fn(pred, win_vector_tensor).item()
+                v_loss += loss_fn(pred.float(), win_vector_tensor).item()
 
         v_loss /= len(v_loader)
 
@@ -121,7 +122,10 @@ def train_loop(
 
 
 def loss_fn(pred, target):
-    return nn.functional.binary_cross_entropy_with_logits(pred, target)
+    y = target[:, 0]
+    base_loss = nn.functional.binary_cross_entropy_with_logits(pred, y)
+    # KL divergence
+    return base_loss - -(torch.xlogy(y, y) + torch.xlogy(1 - y, 1 - y)).mean()
 
 
 if __name__ == "__main__":

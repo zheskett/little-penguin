@@ -1,15 +1,13 @@
-#![allow(unused)]
 use color_eyre::eyre::bail;
 
 use crate::{
-    board::{Board, Shift, Square},
+    board::{Board, Square},
     consts::*,
-    pieces::{PieceType, Side},
+    pieces::PieceType,
 };
 
 const FROM_MASK: u16 = 0x003F;
 const TO_MASK: u16 = 0x0FC0;
-const FLAGS_MASK: u16 = 0xF000;
 const PROMO_MASK: u8 = 0b1000;
 const CAPTURE_MASK: u8 = 0b0100;
 const SPECIAL1_MASK: u8 = 0b0010;
@@ -82,6 +80,7 @@ impl Move {
     pub const fn is_promo(self) -> bool {
         self.flags() & PROMO_MASK != 0
     }
+    #[allow(dead_code)]
     #[inline]
     pub const fn is_promo_to(self, piece: PieceType) -> bool {
         match piece {
@@ -164,11 +163,12 @@ impl Board {
         if m == Move::NULL {
             return Ok(());
         }
-        let moves = self.gen_moves();
-        let selected: Vec<&Move> = moves
+        let moves = self.moves();
+        let selected: Vec<Move> = moves
             .iter()
+            .cloned()
             .filter(|x| {
-                let (from, to, flags) = x.unpack();
+                let (from, to, _) = x.unpack();
                 from == m.first() && to == m.second() && x.get_promo_piece() == m.get_promo_piece()
             })
             .collect();
@@ -178,7 +178,7 @@ impl Board {
         if selected.len() > 1 {
             bail!("Too many moves left!");
         }
-        self.push(**selected.first().unwrap());
+        self.push(*selected.first().unwrap());
         Ok(())
     }
 
@@ -187,13 +187,13 @@ impl Board {
             return;
         }
 
-        let (first, second, flags) = m.unpack();
+        self.empty_moves();
+        let (first, second, _) = m.unpack();
         let Some(piece) = self.piece_on(first) else {
             return;
         };
         let side = self.state.turn;
         let other_side = side.other();
-        let prev_ep = self.state.ep;
 
         self.undo_stack.push(self.state);
 
@@ -206,7 +206,6 @@ impl Board {
             let rank = first.idx().1;
             self.state.castle_rights &= !BB_RANKS[rank as usize];
             if m.is_queen_castle() || m.is_king_castle() {
-                let to_file = second.idx().0;
                 let (rook_from_file, rook_to_file) =
                     if m.is_queen_castle() { (0_u8, 3_u8) } else { (7_u8, 5_u8) };
                 self.move_piece(
@@ -246,6 +245,9 @@ impl Board {
         self.state.turn = other_side;
         self.state.castle_rights &= !(first.to_bb() | second.to_bb());
         self.state.last_move = m;
+        self.state.game_flag = None;
+        self.state.repetition = self.calc_repetition();
+        self.state.ep = self.state.ep.map_or_default(|x| self.calc_ep(x));
     }
 
     pub fn pop(&mut self) -> Move {
@@ -253,7 +255,33 @@ impl Board {
             return Move::NULL;
         };
         self.state = last_state;
+        self.empty_moves();
         last_state.last_move
+    }
+
+    pub fn calc_ep(&mut self, maybe_ep: Square) -> Option<Square> {
+        for sq in Square::from_bb(
+            self.state.pieces[PieceType::Pawn] & self.state.occupied[self.state.turn],
+        ) {
+            if PAWN_ATTACKS[self.state.turn][sq] & maybe_ep.to_bb() != 0 {
+                // Update will return true on EP
+                return if self.update() { Some(maybe_ep) } else { None };
+            }
+        }
+
+        None
+    }
+
+    #[inline]
+    fn calc_repetition(&self) -> u8 {
+        self.undo_stack
+            .iter()
+            .rev()
+            .take(self.state.hmc as usize)
+            .skip(3)
+            .step_by(2)
+            .filter(|x| x.cmp_pos(&self.state))
+            .count() as u8
     }
 }
 

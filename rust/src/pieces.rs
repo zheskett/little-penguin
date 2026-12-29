@@ -5,7 +5,7 @@ use color_eyre::eyre::{Ok, bail};
 use crate::board::Shift::{self};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub enum PieceType {
+pub(crate) enum PieceType {
     #[default]
     Pawn,
     Knight,
@@ -45,7 +45,7 @@ impl PieceType {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub enum Side {
+pub(crate) enum Side {
     #[default]
     White,
     Black,

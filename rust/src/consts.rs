@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use crate::{
     board::{BitBoard, Shift, Square},
     pieces::{PieceType, Side},
@@ -166,6 +167,8 @@ pub const CASTLE_DESTS: [[Square; 2]; 2] = [[C1, G1], [C8, G8]];
 pub const BB_BACK_RANKS: [BitBoard; 2] = [BB_RANKS[0], BB_RANKS[7]];
 pub const BB_PAWN_RANKS: [BitBoard; 2] = [BB_RANKS[1], BB_RANKS[6]];
 pub const BB_CORNERS: BitBoard = A1_BB | H1_BB | A8_BB | H8_BB;
+pub const BB_LIGHT_SQUARES: BitBoard = 0x55AA_55AA_55AA_55AA;
+pub const BB_DARK_SQUARES: BitBoard = 0xAA55_AA55_AA55_AA55;
 pub const BB_RANKS: [BitBoard; 8] = [
     0xFF,
     0xFF << (1 << 3),

@@ -55,7 +55,9 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         return;
     }
 
-    if key_event.code.is_char('r') && !state.awaiting_penguin && !state.popup.is_some() {
+    if key_event.code.is_char('r') && !state.awaiting_penguin {
+        state.popup = None;
+        state.hover_square = None;
         state.select_square = None;
         state.click_square = None;
         state.move_squares.clear();
@@ -115,7 +117,13 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
             state.move_squares.clear();
             state.capture_squares.clear();
 
-            let valid_moves = state.moves.iter().filter(|m| m.first() == sq);
+            let valid_moves: Vec<Move> = state
+                .board
+                .moves()
+                .iter()
+                .cloned()
+                .filter(|m| m.first() == sq)
+                .collect();
             for m in valid_moves {
                 if m.is_capture() {
                     state.capture_squares.push(state.auto_flip(m.second()));
@@ -131,8 +139,8 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
             && let Some(sq) = candidate
             && (state.move_squares.contains(&sq) || state.capture_squares.contains(&sq))
         {
-            let m = state
-                .moves
+            let moves = state.board.moves().to_owned();
+            let &m = moves
                 .iter()
                 .find(|m| {
                     state.auto_flip(m.first()) == state.select_square.unwrap()
@@ -147,24 +155,24 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
             }
 
             if m.is_promo() {
-                state.board.push(Move::new(
-                    m.first(),
-                    m.second(),
-                    if m.is_capture() { Move::get_capture() } else { 0 },
-                ));
+                // state.board.push(Move::new(
+                //     m.first(),
+                //     m.second(),
+                //     if m.is_capture() { Move::get_capture() } else { 0 },
+                // ));
                 state.hover_square = None;
 
                 let promo_popup = PromoPopup {
-                    moves: Vec::from_iter(state.moves.iter().copied().filter(|m| {
+                    moves: Vec::from_iter(moves.iter().copied().filter(|m| {
                         state.auto_flip(m.first()) == state.select_square.unwrap()
                             && state.auto_flip(m.second()) == sq
                     })),
-                    turn: state.board.state.turn.other(),
+                    turn: state.board.state.turn,
                     ..Default::default()
                 };
                 state.popup = Some(PopupType::Promo(promo_popup));
             } else {
-                state.board.push(*m);
+                state.board.push(m);
             }
         }
 
@@ -175,7 +183,7 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
 }
 
 fn handle_promo_popup(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
-    let PopupType::Promo(popup) = state.popup.as_mut().unwrap();
+    let PopupType::Promo(popup) = state.popup.as_mut().unwrap() else { return };
     let cell_x = mouse_event.column;
     let cell_y = mouse_event.row;
 
@@ -208,7 +216,7 @@ fn handle_promo_popup(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
                 .iter()
                 .find(|x| x.get_promo_piece() == Some(promo))
                 .unwrap();
-            state.board.pop();
+            // state.board.pop();
             state.board.push(m);
             state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
             state.popup = None;
@@ -221,9 +229,7 @@ fn handle_popup_input(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
         return;
     };
 
-    match popup {
-        PopupType::Promo(_) => {
-            handle_promo_popup(mouse_event, state);
-        }
+    if let PopupType::Promo(_) = popup {
+        handle_promo_popup(mouse_event, state);
     }
 }

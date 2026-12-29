@@ -1,18 +1,16 @@
 use std::error::Error;
 
-use argminmax::ArgMinMax;
 use color_eyre::eyre::Result;
 use tract::prelude::*;
 
 use crate::{board::Board, engine::translation::board_to_tensor, moves::Move};
 
-pub const TENSOR_SIZE: usize = 12 * 8 * 8;
-const DEFAULT_BATCH_CAPACITY: usize = 128 * TENSOR_SIZE;
+pub const TENSOR_SIZE: usize = 14 * 8 * 8;
+// const DEFAULT_BATCH_CAPACITY: usize = 128 * TENSOR_SIZE;
 
 #[derive(Debug)]
 pub struct EngineCore {
     pub board: Board,
-    pub batch: Vec<f32>,
     pub model: Runnable,
 }
 
@@ -25,44 +23,38 @@ impl EngineCore {
 
         Ok(Self {
             board: Board::new(),
-            batch: Vec::with_capacity(DEFAULT_BATCH_CAPACITY),
             model,
         })
     }
 
     pub fn best_move(&mut self) -> Result<Move, Box<dyn Error + Send + Sync>> {
-        let moves = self.board.gen_moves();
+        let moves = self.board.take_moves();
         if moves.is_empty() {
             return Ok(Move::NULL);
         }
 
-        let mini_max_tensor = self.mini_max(&moves)?;
-        let eval = mini_max_tensor.as_slice::<f32>()?;
-        let best_idx = eval.argmin();
-
-        Ok(moves[best_idx])
-    }
-
-    fn mini_max(&mut self, moves: &[Move]) -> Result<Tensor, Box<dyn Error + Send + Sync>> {
-        self.batch.fill(0.0);
-        if moves.len() * TENSOR_SIZE > self.batch.len() {
-            self.batch.resize(moves.len() * TENSOR_SIZE, 0.0);
-        }
-
-        for (i, &m) in moves.iter().enumerate() {
-            let start = i * TENSOR_SIZE;
-            let end = start + TENSOR_SIZE;
-
+        let mut best_val = f32::INFINITY;
+        let mut best_move = Move::NULL;
+        for m in moves {
             self.board.push(m);
-            board_to_tensor(&mut self.batch[start..end], &self.board);
+            let val = if self.board.is_loss() {
+                -f32::INFINITY
+            } else if self.board.state.repetition >= 1 || self.board.is_draw() {
+                0.0
+            } else {
+                let mut batch = [0.0; TENSOR_SIZE];
+                board_to_tensor(&mut batch, &self.board);
+                let input = Tensor::from_slice(&[1, 14, 8, 8], &batch)?;
+                let run = self.model.run([input])?;
+                run[0].as_slice::<f32>()?[0]
+            };
+            if val < best_val {
+                best_val = val;
+                best_move = m;
+            }
             self.board.pop();
         }
 
-        let input = Tensor::from_slice(
-            &[moves.len(), 12, 8, 8],
-            &self.batch[0..moves.len() * TENSOR_SIZE],
-        )?;
-        let mut run = self.model.run([input])?;
-        Ok(run.remove(0))
+        Ok(best_move)
     }
 }

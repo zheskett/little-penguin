@@ -1,19 +1,21 @@
 import os
+import random
+import zlib
+from itertools import batched, groupby
 from pathlib import Path
 from typing import override
 
 import chess
+import config as C
 import h5py
 import numpy as np
 from datasets import load_dataset
 from torch.utils.data import Dataset, Sampler
 from tqdm import tqdm
-
-import config as C
 from translation import *
 
 
-class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
     def __init__(self, filepath: Path) -> None:
         super().__init__()
 
@@ -31,10 +33,15 @@ class PositionSet(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         if self.h5file is None:
             self._open_file()
 
-        board_tensor = torch.from_numpy(self.h5file["board"][idxs])  # pyright: ignore
-        win_vector_tensor = torch.from_numpy(self.h5file["win_vector"][idxs])  # pyright: ignore
+        part_board_tensor = torch.from_numpy(self.h5file["board"][idxs])  # pyright: ignore
+        flags_tensor = torch.from_numpy(self.h5file["flags"][idxs])  # pyright: ignore
+        full_board_tensor = torch.cat(
+            [part_board_tensor, from_flags(flags_tensor)], dim=1
+        )
+        win_vectors_tensor = torch.from_numpy(self.h5file["win_vectors"][idxs])  # pyright: ignore
+        moves_tensor = torch.from_numpy(self.h5file["moves"][idxs])  # pyright: ignore
 
-        return board_tensor, win_vector_tensor
+        return full_board_tensor, win_vectors_tensor, moves_tensor
 
     def __len__(self):
         return self.length
@@ -80,13 +87,16 @@ class ChunkBatchSampler(Sampler):
 
 
 def _generate_dataset():
-    raw = (
-        load_dataset("mateuszgrzyb/lichess-stockfish-normalized", split="train")
-        .select(range(C.MAX_DATASET_SIZE))
-        .shuffle(seed=67)
-        .flatten_indices(num_proc=7)
-        .batch(C.DATASET_BATCH_SIZE, drop_last_batch=True)
+    random.seed(67)
+    raw = load_dataset(
+        "Lichess/chess-position-evaluations", split="train", streaming=True
+    ).filter(
+        lambda x: zlib.crc32(x["fen"].encode()) % C.DATASET_CUT == 0,
+        with_indices=False,
+        batched=False,
     )
+    groups = (list(g) for _, g in groupby(raw, key=lambda x: x["fen"]))
+    groups = _shuffled(groups, C.DATASET_BATCH_SIZE * C.SHUFFLE_BATCHES)
 
     os.makedirs(C.DATASET_OUTPUT_DIR, exist_ok=True)
     filepath = os.path.join(C.DATASET_OUTPUT_DIR, C.DATASET_OUTPUT_NAME)
@@ -96,41 +106,120 @@ def _generate_dataset():
             (0, 12, 8, 8),
             np.uint8,
             maxshape=(None, 12, 8, 8),
-            chunks=(4096, 12, 8, 8),
+            chunks=(C.DATASET_BATCH_SIZE, 12, 8, 8),
+            compression="lzf",
+        )
+        flags_set = f.create_dataset(
+            "flags",
+            (0, 2),
+            np.uint8,
+            maxshape=(None, 2),
+            chunks=(C.DATASET_BATCH_SIZE, 2),
             compression="lzf",
         )
         win_vector_set = f.create_dataset(
-            "win_vector",
-            (0,),
+            "win_vectors",
+            (0, C.MAX_FENS),
             np.float32,
-            maxshape=(None,),
-            chunks=(4096,),
+            maxshape=(None, C.MAX_FENS),
+            chunks=(C.DATASET_BATCH_SIZE, C.MAX_FENS),
+            compression="lzf",
+        )
+        move_set = f.create_dataset(
+            "moves",
+            (0, C.MAX_FENS),
+            np.uint16,
+            maxshape=(None, C.MAX_FENS),
+            chunks=(C.DATASET_BATCH_SIZE, C.MAX_FENS),
             compression="lzf",
         )
 
-        prog_bar = tqdm(raw, desc="Writing Batches", leave=True, colour="yellow")
+        prog_bar = tqdm(
+            batched(groups, C.DATASET_BATCH_SIZE),
+            desc="Writing Batches",
+            leave=True,
+            colour="yellow",
+        )
         for i, batch in enumerate(prog_bar):
-            assert isinstance(batch, dict)
-            fens: list[str] = batch.get("fen") or []
-            cps: list[int | None] = batch.get("cp") or []
-            mates: list[int | None] = batch.get("mate") or []
-            count = len(fens)
+            final_boards = []
+            final_vectors = []
+            final_moves = []
+            final_flags = []
+            for row in batch:
+                assert (
+                    isinstance(row, list) and len(row) > 0 and isinstance(row[0], dict)
+                )
+                fen: str = row[0]["fen"]
+                board = chess.Board(fen)
+                deepest = max(row, key=lambda x: x["depth"])
+                options = (
+                    list(g)
+                    for _, g in groupby(
+                        filter(
+                            lambda x: x["depth"] >= deepest["depth"] - C.DEPTH_LEEWAY,
+                            row,
+                        ),
+                        key=lambda x: x["depth"],
+                    )
+                )
 
-            raw_boards = [chess.Board(fen) for fen in fens]
-            vectors = np.fromiter(
-                map(to_win_vector, cps, mates, (b.turn for b in raw_boards)),
-                dtype=np.float32,
-                count=count,
-            )
-            boards = [auto_swap_board(b) for b in raw_boards]
-            board_short_tensors = np.fromiter(
-                map(board_to_np, boards), dtype=(np.uint8, (12, 8, 8)), count=count
-            )
+                best_opt = max(
+                    options, key=lambda x: (min(len(x), C.MAX_FENS), x[0]["depth"])
+                )
+                row = sorted(
+                    best_opt,
+                    key=lambda x: to_win_vector(x["cp"], x["mate"], board.turn),
+                    reverse=True,
+                )
+                try:
+                    parsed = [board.parse_uci(v["line"].split(" ")[0]) for v in row]
+                except ValueError:
+                    continue
+                vectors = np.full(C.MAX_FENS, -1.0, dtype=np.float32)
+                moves = np.zeros(C.MAX_FENS, dtype=np.uint16)
 
+                # Need to de-dup lines, only pick best line
+                made: set[np.uint16] = set()
+                sub = 0
+                for i, (v, move) in enumerate(zip(row, parsed)):
+                    if i - sub >= C.MAX_FENS:
+                        break
+
+                    move = move if board.turn else mirror_move(move)
+                    idx = to_policy_idx(move)
+                    if idx in made:
+                        sub += 1
+                        continue
+
+                    made.add(idx)
+                    vectors[i - sub] = to_win_vector(v["cp"], v["mate"], board.turn)
+                    moves[i - sub] = idx
+
+                board_tensor = board_to_np(auto_swap_board(board))
+                # Applied after swap
+                flags = to_flags(board)
+
+                final_boards.append(board_tensor)
+                final_vectors.append(vectors)
+                final_moves.append(moves)
+                final_flags.append(flags)
+
+            count = len(final_boards)
             board_set.resize(board_set.shape[0] + count, axis=0)
-            board_set[-count:] = board_short_tensors
+            board_set[-count:] = final_boards
+            flags_set.resize(flags_set.shape[0] + count, axis=0)
+            flags_set[-count:] = final_flags
             win_vector_set.resize(win_vector_set.shape[0] + count, axis=0)
-            win_vector_set[-count:] = vectors
+            win_vector_set[-count:] = final_vectors
+            move_set.resize(move_set.shape[0] + count, axis=0)
+            move_set[-count:] = final_moves
+
+
+def _shuffled(items, size):
+    for block in batched(items, size):
+        block = list(block)
+        random.shuffle(block)
+        yield from block
 
 
 if __name__ == "__main__":
