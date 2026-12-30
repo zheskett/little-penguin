@@ -64,6 +64,12 @@ impl Move {
     }
 
     #[inline]
+    pub const fn mirrored(self) -> Self {
+        let (first, second, flags) = self.unpack();
+        Self::new(first.flipped_y(), second.flipped_y(), flags)
+    }
+
+    #[inline]
     pub const fn first(self) -> Square {
         Square((self.0 & FROM_MASK) as u8)
     }

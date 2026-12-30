@@ -1,4 +1,12 @@
-use std::error::Error;
+use std::{
+    error::Error,
+    sync::{
+        Arc,
+        atomic::AtomicBool,
+        mpsc::{self, RecvError},
+    },
+    thread,
+};
 
 use color_eyre::eyre::Result;
 use tract::prelude::*;
@@ -6,79 +14,151 @@ use tract::prelude::*;
 use crate::{
     board::Board,
     engine::{
+        command::{EngineCmd, EngineRaw},
         mcts::MCTNode,
-        translation::{board_to_tensor, sig_2xm1},
+        translation::{board_to_tensor, move_to_idx, sig_2xm1, softmax},
     },
     moves::Move,
+    pieces::Side,
 };
 
-pub const TENSOR_SIZE: usize = 14 * 8 * 8;
+pub const IN_TENSOR_SIZE: usize = 14 * 8 * 8;
 pub const IDXS_SIZE: usize = 73 * 8 * 8;
+const MCTS_ITERS: usize = 128;
 // const DEFAULT_BATCH_CAPACITY: usize = 128 * TENSOR_SIZE;
 
 #[derive(Debug)]
 pub struct EngineCore {
-    pub board: Board,
-    pub model: Runnable,
-    pub mct: Vec<MCTNode>,
+    pub tx: mpsc::Sender<color_eyre::Result<EngineRaw>>,
+    pub rx: mpsc::Receiver<EngineCmd>,
+    stop: Arc<AtomicBool>,
+    board: Board,
+    player: Side,
+    model: Runnable,
+    mct: Vec<MCTNode>,
 }
 
 impl EngineCore {
-    pub fn new() -> Result<Self, Box<dyn Error + Send + Sync>> {
+    pub fn start(
+        tx: mpsc::Sender<color_eyre::Result<EngineRaw>>,
+        rx: mpsc::Receiver<EngineCmd>,
+        stop: Arc<AtomicBool>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         let model = tract::onnx()?
             .load("../networks/penguin.onnx")?
             .into_model()?
             .into_runnable()?;
 
-        Ok(Self {
+        let mut new = Self {
+            tx,
+            rx,
+            stop,
             board: Board::new(),
+            player: Side::White,
             mct: Vec::new(),
             model,
-        })
+        };
+
+        thread::spawn(move || -> color_eyre::Result<(), RecvError> { new.poll() });
+
+        Ok(())
     }
 
     pub fn best_move(&mut self) -> Result<Move, Box<dyn Error + Send + Sync>> {
-        self.mct.clear();
-
+        self.player = self.board.state.turn;
         let moves = self.board.take_moves();
         if moves.is_empty() {
             return Ok(Move::NULL);
         }
 
-        let mut best_val = f32::INFINITY;
-        let mut best_move = Move::NULL;
-        for m in moves {
-            self.board.push(m);
-            let val = if self.board.is_loss() {
-                -f32::INFINITY
-            } else if self.board.state.repetition >= 1 || self.board.is_draw() {
-                0.0
-            } else {
-                let mut batch = [0.0; TENSOR_SIZE];
-                board_to_tensor(&mut batch, &self.board);
-                let input = Tensor::from_slice(&[1, 14, 8, 8], &batch)?;
-                let run = self.model.run([input])?;
-                run[0].as_slice::<f32>()?[0]
-            };
-            if val < best_val {
-                best_val = val;
-                best_move = m;
-            }
-            self.board.pop();
+        self.run_mcts(&moves)?;
+
+        let root = &self.mct[0];
+        let best = root
+            .iter_children(&self.mct)
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.value().total_cmp(&b.value()))
+            .map_or(Move::NULL, |(i, _)| moves[i]);
+
+        debug_assert_ne!(best, Move::NULL);
+        Ok(best)
+    }
+
+    fn run_mcts(&mut self, moves: &[Move]) -> Result<(), Box<dyn Error + Send + Sync>> {
+        self.mct.clear();
+        self.mct.push(MCTNode::new(1.0, Move::NULL));
+        let (_, priors) = self.evaluate(moves)?;
+        MCTNode::expand(&mut self.mct, 0, moves, &priors);
+
+        let mut trajectory: Vec<u32> = Vec::new();
+        for _ in 0..MCTS_ITERS {
+            trajectory.clear();
+            let value = self.node_select_and_expand(&mut trajectory)?;
+            self.backpropagate(value, &trajectory);
         }
 
-        Ok(best_move)
+        Ok(())
+    }
+
+    fn node_select_and_expand(
+        &mut self,
+        trajectory: &mut Vec<u32>,
+    ) -> Result<f32, Box<dyn Error + Send + Sync>> {
+        let mut node_idx: u32 = 0;
+        while let Some(child_idx) = self.mct[node_idx as usize].select(&self.mct) {
+            let child = &self.mct[child_idx as usize];
+            trajectory.push(child_idx);
+            self.board.push(child.action);
+            if child.is_terminal() {
+                return Ok(child.value_sum);
+            }
+
+            node_idx = child_idx;
+        }
+
+        if self.board.is_draw() {
+            return Ok(0.0);
+        }
+        if self.board.is_loss() {
+            return Ok(if self.board.state.turn == self.player { -1.0 } else { 1.0 });
+        }
+
+        let moves = self.board.take_moves();
+        let (mut value, priors) = self.evaluate(&moves)?;
+        value = if self.board.state.turn == self.player { value } else { -value };
+
+        MCTNode::expand(&mut self.mct, node_idx, &moves, &priors);
+
+        Ok(value)
+    }
+
+    fn backpropagate(&mut self, value: f32, trajectory: &[u32]) {
+        for &node_idx in trajectory.iter().rev() {
+            let node = &mut self.mct[node_idx as usize];
+            node.value_sum += value;
+            node.visits += 1;
+
+            self.board.pop();
+        }
     }
 
     /// Value, Actions
-    fn evaluate(&mut self, moves: &[Move]) -> Result<(f32, &[f32]), Box<dyn Error + Send + Sync>> {
-        let mut batch = [0.0; TENSOR_SIZE];
+    fn evaluate(
+        &mut self,
+        moves: &[Move],
+    ) -> Result<(f32, Vec<f32>), Box<dyn Error + Send + Sync>> {
+        let mut batch = [0.0; IN_TENSOR_SIZE];
         board_to_tensor(&mut batch, &self.board);
         let input = Tensor::from_slice(&[1, 14, 8, 8], &batch)?;
         let run = self.model.run([input])?;
         let value = sig_2xm1(run[0].as_slice::<f32>()?[0]);
         let raw_policy = run[1].as_slice::<f32>()?;
+        let mut options: Vec<f32> = moves
+            .iter()
+            .map(|&m| raw_policy[move_to_idx(m, self.board.state.turn)])
+            .collect();
+        softmax(&mut options);
 
-        todo!()
+        Ok((value, options))
     }
 }

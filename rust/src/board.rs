@@ -416,10 +416,7 @@ impl Board {
     }
 
     pub fn moves(&mut self) -> &[Move] {
-        if self.moves.is_none() {
-            self.update();
-        }
-
+        self.update();
         self.moves.as_deref().unwrap()
     }
 

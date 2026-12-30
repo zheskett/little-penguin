@@ -17,11 +17,28 @@ pub fn board_to_tensor(slice: &mut [f32], board: &Board) {
     }
 }
 
+pub fn move_to_idx(m: Move, turn: Side) -> usize {
+    let m = if turn == Side::Black { m.mirrored() } else { m };
+
+    let (from, to, _) = m.unpack();
+    // Under promotion
+    if m.is_promo() && !m.is_promo_to(PieceType::Queen) {
+        let dir: usize = match from.dir(to) {
+            Shift::NorthWest => 0,
+            Shift::North => 1,
+            Shift::NorthEast => 2,
+            _ => panic!("Invalid Under Promotion Direction!"),
+        };
+        return 64 + (m.get_promo_piece().unwrap() as usize - 1) * 3 + dir;
+    }
+
+    MOVE_TO_IDX[from][to] as usize
+}
+
 pub fn softmax(x: &mut [f32]) {
-    let &largest = x
-        .iter()
-        .max_by(|a, b| a.total_cmp(b))
-        .unwrap_or(&f32::NEG_INFINITY);
+    let Some(&largest) = x.iter().max_by(|a, b| a.total_cmp(b)) else {
+        return;
+    };
 
     let mut total = 0.0;
     for v in &mut *x {
@@ -81,9 +98,9 @@ fn black_to_tensor(slice: &mut [f32], board: &Board) {
     }
 }
 
-/// DOES NOT HANDLE PROMOTIONS
+/// DOES NOT HANDLE UNDER PROMOTIONS
 /// [from_sq][to_sq]
-pub static MOVE_TO_IDX: [[u16; 64]; 64] = {
+static MOVE_TO_IDX: [[u16; 64]; 64] = {
     // Make throw on invalid so we can catch it
     let mut ret = [[IDXS_SIZE as u16; 64]; 64];
     let mut norm_channels = [(Shift::North, 0_u8); 56];
@@ -149,7 +166,7 @@ pub static MOVE_TO_IDX: [[u16; 64]; 64] = {
 
 #[allow(dead_code)]
 /// DOES NOT HANDLE MOVE FLAGS OTHER THAN UNDER PROMO
-pub static IDX_TO_MOVE: [Move; IDXS_SIZE] = {
+static IDX_TO_MOVE: [Move; IDXS_SIZE] = {
     let mut ret = [Move::NULL; IDXS_SIZE];
     let mut norm_channels = [(Shift::North, 0_u8); 56];
     let mut i = 0;

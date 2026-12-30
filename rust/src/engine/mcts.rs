@@ -1,11 +1,10 @@
-use crate::{moves::Move, pieces::Side};
+use crate::moves::Move;
 
 const C_PUCT: f32 = 1.5;
 
 #[derive(Debug, Default)]
 pub struct MCTNode {
     pub prior: f32,
-    pub turn: Side,
     pub action: Move,
     pub children_idx: u32,
     pub num_children: u8,
@@ -14,29 +13,31 @@ pub struct MCTNode {
 }
 
 impl MCTNode {
-    pub fn new(prior: f32, turn: Side, action: Move) -> Self {
+    pub fn new(prior: f32, action: Move) -> Self {
         MCTNode {
             prior,
-            turn,
             action,
             ..Default::default()
         }
     }
 
-    pub fn expand(nodes: &mut Vec<MCTNode>, idx: usize, moves: &[Move], priors: &[f32]) {
+    pub fn expand(nodes: &mut Vec<MCTNode>, idx: u32, moves: &[Move], priors: &[f32]) {
         debug_assert_eq!(moves.len(), priors.len());
 
         let move_priors = moves.iter().zip(priors);
-        nodes[idx].children_idx = nodes.len() as u32;
-        nodes[idx].num_children = move_priors.len() as u8;
+        nodes[idx as usize].children_idx = nodes.len() as u32;
+        nodes[idx as usize].num_children = move_priors.len() as u8;
         nodes.reserve(move_priors.len());
-        let turn = nodes[idx].turn.other();
         for (&m, &p) in move_priors {
-            nodes.push(Self::new(p, turn, m));
+            nodes.push(Self::new(p, m));
         }
     }
 
     pub fn select(&self, nodes: &[Self]) -> Option<u32> {
+        if !self.visited() {
+            return None;
+        }
+
         let child_val = nodes
             [self.children_idx as usize..(self.children_idx as usize + self.num_children as usize)]
             .iter()
@@ -45,6 +46,22 @@ impl MCTNode {
             .max_by(|(_, x), (_, y)| x.total_cmp(y));
 
         child_val.map(|(i, _)| i as u32 + self.children_idx)
+    }
+
+    pub fn iter_children<'a>(&self, nodes: &'a [Self]) -> impl Iterator<Item = &'a Self> {
+        nodes[self.children_idx as usize..(self.children_idx as usize + self.num_children as usize)]
+            .iter()
+    }
+
+    #[inline]
+    pub fn is_terminal(&self) -> bool {
+        self.visited() && self.num_children == 0
+    }
+
+    #[inline]
+    /// Q value
+    pub fn value(&self) -> f32 {
+        if self.visited() { self.value_sum / self.visits as f32 } else { 0.0 }
     }
 
     fn puct_value(&self, child: &Self) -> f32 {
@@ -57,11 +74,5 @@ impl MCTNode {
     #[inline]
     fn visited(&self) -> bool {
         self.visits > 0
-    }
-
-    #[inline]
-    /// Q value
-    fn value(&self) -> f32 {
-        if self.visited() { self.value_sum / self.visits as f32 } else { 0.0 }
     }
 }
