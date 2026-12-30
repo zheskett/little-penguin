@@ -74,16 +74,21 @@ def train_loop(
             leave=False,
             colour="red",
         ):
-            board_tensor, win_vector_tensor, _ = batch
+            board_tensor, win_vector_tensor, move_tensor = batch
             board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
                 torch.float32
             )
             win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
+            move_tensor = move_tensor.to(device, non_blocking=on_cuda)
 
             opt.zero_grad()
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=on_cuda):
-                pred = network(board_tensor)
-            loss = loss_fn(pred.float(), win_vector_tensor)
+                pred_value, pred_move = network(board_tensor)
+
+            loss = value_loss_fn(pred_value.float(), win_vector_tensor) + move_loss_fn(
+                pred_move.float(), win_vector_tensor, move_tensor
+            )
+
             loss.backward()
             opt.step()
 
@@ -91,21 +96,28 @@ def train_loop(
 
         t_loss /= len(t_loader)
 
-        v_loss = 0.0
+        v_val = 0.0
+        m_val = 0.0
         network.eval()
         with torch.no_grad():
             for batch in tqdm(v_loader, desc="Validation", leave=False, colour="green"):
-                board_tensor, win_vector_tensor, _ = batch
+                board_tensor, win_vector_tensor, move_tensor = batch
                 board_tensor = board_tensor.to(device, non_blocking=on_cuda).to(
                     torch.float32
                 )
                 win_vector_tensor = win_vector_tensor.to(device, non_blocking=on_cuda)
+                move_tensor = move_tensor.to(device, non_blocking=on_cuda)
                 with torch.autocast(device.type, dtype=torch.bfloat16, enabled=on_cuda):
-                    pred = network(board_tensor)
+                    pred_value, pred_move = network(board_tensor)
 
-                v_loss += loss_fn(pred.float(), win_vector_tensor).item()
+                v_val += value_loss_fn(pred_value.float(), win_vector_tensor).item()
+                m_val += move_loss_fn(
+                    pred_move.float(), win_vector_tensor, move_tensor
+                ).item()
 
-        v_loss /= len(v_loader)
+        v_val /= len(v_loader)
+        m_val /= len(v_loader)
+        v_loss = v_val + m_val
 
         if v_loss < best_loss:
             best_loss = v_loss
@@ -113,19 +125,35 @@ def train_loop(
             torch.save(network.state_dict(), network_path)
 
         scheduler.step(v_loss)
-        epoch_bar.set_postfix(
-            best_v_loss=f"{best_loss:.3e}",
-            t_loss=f"{t_loss:.3e}",
-            v_loss=f"{v_loss:.3e}",
-            lr=f"{opt.param_groups[0]['lr']:.1e}",
+        epoch_bar.write(
+            f"Epoch {epoch + 1:>2} | "
+            f"v_loss={v_loss:.3e} (value={v_val:.3e}, move={m_val:.3e}) | "
+            f"t_loss={t_loss:.3e} | "
+            f"best_v_loss={best_loss:.3e} | "
+            f"lr={opt.param_groups[0]['lr']:.1e}"
         )
+        epoch_bar.set_postfix_str(f"v_loss={v_loss:.3e}")
 
 
-def loss_fn(pred, target):
+def value_loss_fn(pred, target):
     y = target[:, 0]
     base_loss = nn.functional.binary_cross_entropy_with_logits(pred, y)
     # KL divergence
     return base_loss - -(torch.xlogy(y, y) + torch.xlogy(1 - y, 1 - y)).mean()
+
+
+def move_loss_fn(pred, win_vectors, move_options):
+    adjusted_win_vectors = (win_vectors / C.WIN_LOSS_TEMPERATURE).masked_fill(
+        win_vectors < 0, float("-inf")
+    )
+    y = torch.softmax(adjusted_win_vectors, dim=1)
+    # Only get the moves that are in the dataset
+    log_pred = torch.log_softmax(pred, dim=1).gather(1, move_options.long())
+    # Cross Entropy
+    base_loss = -(y * log_pred).sum(dim=1).mean()
+
+    # KL divergence
+    return base_loss - -(torch.xlogy(y, y)).sum(dim=1).mean()
 
 
 if __name__ == "__main__":

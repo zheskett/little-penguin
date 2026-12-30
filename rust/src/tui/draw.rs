@@ -209,7 +209,7 @@ fn square_to_color(square: Square, state: &AppState) -> Color {
     }
 }
 
-const PAWN_COORDS: [PointPair; 8] = [
+static PAWN_COORDS: [PointPair; 8] = [
     ((1.0, 0.0), (8.0, 1.0)),
     ((2.0, 1.0), (7.0, 2.0)),
     ((3.0, 2.0), (6.0, 3.0)),
@@ -220,7 +220,7 @@ const PAWN_COORDS: [PointPair; 8] = [
     ((3.0, 7.0), (6.0, 8.0)),
 ];
 
-const KNIGHT_COORDS: [PointPair; 10] = [
+static KNIGHT_COORDS: [PointPair; 10] = [
     ((1.0, 0.0), (8.0, 1.0)),
     ((2.0, 1.0), (7.0, 2.0)),
     ((2.0, 2.0), (7.0, 3.0)),
@@ -233,7 +233,7 @@ const KNIGHT_COORDS: [PointPair; 10] = [
     ((4.0, 8.0), (5.0, 9.0)),
 ];
 
-const BISHOP_COORDS: [PointPair; 10] = [
+static BISHOP_COORDS: [PointPair; 10] = [
     ((2.0, 0.0), (7.0, 1.0)),
     ((2.0, 1.0), (7.0, 2.0)),
     ((3.0, 2.0), (6.0, 3.0)),
@@ -246,7 +246,7 @@ const BISHOP_COORDS: [PointPair; 10] = [
     ((4.0, 8.0), (5.0, 9.0)),
 ];
 
-const ROOK_COORDS: [PointPair; 12] = [
+static ROOK_COORDS: [PointPair; 12] = [
     ((1.0, 0.0), (8.0, 1.0)),
     ((1.0, 1.0), (8.0, 2.0)),
     ((2.0, 2.0), (7.0, 3.0)),
@@ -261,7 +261,7 @@ const ROOK_COORDS: [PointPair; 12] = [
     ((6.0, 7.0), (8.0, 8.0)),
 ];
 
-const QUEEN_COORDS: [PointPair; 13] = [
+static QUEEN_COORDS: [PointPair; 13] = [
     ((1.0, 0.0), (8.0, 1.0)),
     ((2.0, 1.0), (7.0, 2.0)),
     ((3.0, 2.0), (6.0, 3.0)),
@@ -277,7 +277,7 @@ const QUEEN_COORDS: [PointPair; 13] = [
     ((8.0, 8.0), (9.0, 9.0)),
 ];
 
-const KING_COORDS: [PointPair; 13] = [
+static KING_COORDS: [PointPair; 13] = [
     ((1.0, 0.0), (8.0, 1.0)),
     ((2.0, 1.0), (7.0, 2.0)),
     ((3.0, 2.0), (6.0, 3.0)),

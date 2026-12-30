@@ -3,15 +3,21 @@ use std::error::Error;
 use color_eyre::eyre::Result;
 use tract::prelude::*;
 
-use crate::{board::Board, engine::translation::board_to_tensor, moves::Move};
+use crate::{
+    board::Board,
+    engine::{mcts::MCTNode, translation::board_to_tensor},
+    moves::Move,
+};
 
 pub const TENSOR_SIZE: usize = 14 * 8 * 8;
+pub const IDXS_SIZE: usize = 73 * 8 * 8;
 // const DEFAULT_BATCH_CAPACITY: usize = 128 * TENSOR_SIZE;
 
 #[derive(Debug)]
 pub struct EngineCore {
     pub board: Board,
     pub model: Runnable,
+    pub mct: Vec<MCTNode>,
 }
 
 impl EngineCore {
@@ -23,11 +29,14 @@ impl EngineCore {
 
         Ok(Self {
             board: Board::new(),
+            mct: Vec::new(),
             model,
         })
     }
 
     pub fn best_move(&mut self) -> Result<Move, Box<dyn Error + Send + Sync>> {
+        self.mct.clear();
+
         let moves = self.board.take_moves();
         if moves.is_empty() {
             return Ok(Move::NULL);

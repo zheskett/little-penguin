@@ -26,7 +26,7 @@ pub const SHIFTS: [Shift; 8] = [
 
 pub const PAWN_DIRS: [Shift; 2] = [Shift::North, Shift::South];
 
-pub const PAWN_ATTACKS: [[BitBoard; 64]; 2] = {
+pub static PAWN_ATTACKS: [[BitBoard; 64]; 2] = {
     let mut side_moves: [[BitBoard; 64]; 2] = [[0; 64]; 2];
     let mut s = 0;
     while s < 2 {
@@ -60,7 +60,7 @@ pub const PAWN_ATTACKS: [[BitBoard; 64]; 2] = {
     side_moves
 };
 
-pub const PAWN_MOVES: [[BitBoard; 64]; 2] = {
+pub static PAWN_MOVES: [[BitBoard; 64]; 2] = {
     let mut side_moves: [[BitBoard; 64]; 2] = [[0; 64]; 2];
     let mut s = 0;
     while s < 2 {
@@ -89,7 +89,7 @@ pub const PAWN_MOVES: [[BitBoard; 64]; 2] = {
     side_moves
 };
 
-pub const KNIGHT_MOVES: [BitBoard; 64] = {
+pub static KNIGHT_MOVES: [BitBoard; 64] = {
     let mut i = 0u8;
     let mut moves: [BitBoard; 64] = [0; 64];
     while i < 64 {
@@ -97,9 +97,9 @@ pub const KNIGHT_MOVES: [BitBoard; 64] = {
         let mut bb: BitBoard = 0;
         while j < 8 {
             let dir1 = if j / 4 == 0 { Shift::East } else { Shift::West };
-            let dir2 = if j / 2 == 0 || j / 2 == 3 { Shift::South } else { Shift::North };
-            let shift1 = if j % 2 == 0 { 1u8 } else { 2u8 };
-            let shift2 = if j % 2 == 0 { 2u8 } else { 1u8 };
+            let dir2 = if j / 2 == 0 || j / 2 == 3 { Shift::North } else { Shift::South };
+            let shift1 = if j % 4 == 0 || j % 4 == 3 { 1u8 } else { 2u8 };
+            let shift2 = if j % 4 == 1 || j % 4 == 2 { 1u8 } else { 2u8 };
             let Some(s1) = Square(i).try_shifted(dir1, shift1) else {
                 j += 1;
                 continue;
@@ -119,7 +119,7 @@ pub const KNIGHT_MOVES: [BitBoard; 64] = {
     moves
 };
 
-pub const KING_MOVES: [BitBoard; 64] = {
+pub static KING_MOVES: [BitBoard; 64] = {
     let mut i = 0u8;
     let mut moves: [BitBoard; 64] = [0; 64];
     while i < 64 {
