@@ -17,6 +17,33 @@ pub fn board_to_tensor(slice: &mut [f32], board: &Board) {
     }
 }
 
+pub fn softmax(x: &mut [f32]) {
+    let &largest = x
+        .iter()
+        .max_by(|a, b| a.total_cmp(b))
+        .unwrap_or(&f32::NEG_INFINITY);
+
+    let mut total = 0.0;
+    for v in &mut *x {
+        *v = (*v - largest).exp();
+        total += *v;
+    }
+    for v in x {
+        *v /= total;
+    }
+}
+
+#[inline]
+pub fn sigmoid(x: f32) -> f32 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+#[inline]
+/// 2 * sigmoid - 1
+pub fn sig_2xm1(x: f32) -> f32 {
+    2.0 * sigmoid(x) - 1.0
+}
+
 fn white_to_tensor(slice: &mut [f32], board: &Board) {
     for side in SIDES {
         for piece in PIECES {

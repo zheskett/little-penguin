@@ -5,7 +5,10 @@ use tract::prelude::*;
 
 use crate::{
     board::Board,
-    engine::{mcts::MCTNode, translation::board_to_tensor},
+    engine::{
+        mcts::MCTNode,
+        translation::{board_to_tensor, sig_2xm1},
+    },
     moves::Move,
 };
 
@@ -65,5 +68,17 @@ impl EngineCore {
         }
 
         Ok(best_move)
+    }
+
+    /// Value, Actions
+    fn evaluate(&mut self, moves: &[Move]) -> Result<(f32, &[f32]), Box<dyn Error + Send + Sync>> {
+        let mut batch = [0.0; TENSOR_SIZE];
+        board_to_tensor(&mut batch, &self.board);
+        let input = Tensor::from_slice(&[1, 14, 8, 8], &batch)?;
+        let run = self.model.run([input])?;
+        let value = sig_2xm1(run[0].as_slice::<f32>()?[0]);
+        let raw_policy = run[1].as_slice::<f32>()?;
+
+        todo!()
     }
 }
