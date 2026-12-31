@@ -29,7 +29,7 @@ pub fn move_to_idx(m: Move, turn: Side) -> usize {
             Shift::NorthEast => 2,
             _ => panic!("Invalid Under Promotion Direction!"),
         };
-        return 64 + (m.get_promo_piece().unwrap() as usize - 1) * 3 + dir;
+        return (64 + (m.get_promo_piece().unwrap() as usize - 1) * 3 + dir) * 64 + from.0 as usize;
     }
 
     MOVE_TO_IDX[from][to] as usize

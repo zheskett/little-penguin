@@ -33,15 +33,14 @@ impl MCTNode {
         }
     }
 
-    pub fn select(&self, nodes: &[Self]) -> Option<u32> {
+    pub fn select(&self, nodes: &[Self], invert: bool) -> Option<u32> {
         if !self.visited() {
             return None;
         }
-
         let child_val = nodes
             [self.children_idx as usize..(self.children_idx as usize + self.num_children as usize)]
             .iter()
-            .map(|x| self.puct_value(x))
+            .map(|x| self.puct_value(x, invert))
             .enumerate()
             .max_by(|(_, x), (_, y)| x.total_cmp(y));
 
@@ -64,10 +63,13 @@ impl MCTNode {
         if self.visited() { self.value_sum / self.visits as f32 } else { 0.0 }
     }
 
-    fn puct_value(&self, child: &Self) -> f32 {
+    fn puct_value(&self, child: &Self, invert: bool) -> f32 {
         let exploration_value =
             C_PUCT * child.prior * ((self.visits as f32).sqrt() / (1.0 + child.visits as f32));
 
+        if invert {
+            return -child.value() + exploration_value;
+        }
         child.value() + exploration_value
     }
 

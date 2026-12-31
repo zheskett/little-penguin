@@ -91,7 +91,7 @@ impl Move {
     pub const fn is_promo_to(self, piece: PieceType) -> bool {
         match piece {
             PieceType::Pawn | PieceType::King => false,
-            _ => self.flags() ^ (PROMO_MASK | (piece as u8 - 1)) == 0,
+            _ => (self.flags() & !CAPTURE_MASK) ^ (PROMO_MASK | (piece as u8 - 1)) == 0,
         }
     }
     #[inline]

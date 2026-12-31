@@ -86,6 +86,8 @@ impl GameFlag {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+// Speeds up significantly when not split between pages
+#[repr(align(32))]
 pub(crate) struct BoardState {
     pub pieces: [BitBoard; 6],
     pub occupied: [BitBoard; 2],

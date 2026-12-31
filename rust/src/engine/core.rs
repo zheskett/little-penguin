@@ -24,15 +24,15 @@ use crate::{
 
 pub const IN_TENSOR_SIZE: usize = 14 * 8 * 8;
 pub const IDXS_SIZE: usize = 73 * 8 * 8;
-const MCTS_ITERS: usize = 128;
+const MCTS_ITERS: usize = 256;
 // const DEFAULT_BATCH_CAPACITY: usize = 128 * TENSOR_SIZE;
 
 #[derive(Debug)]
 pub struct EngineCore {
     pub tx: mpsc::Sender<color_eyre::Result<EngineRaw>>,
     pub rx: mpsc::Receiver<EngineCmd>,
-    stop: Arc<AtomicBool>,
-    board: Board,
+    pub board: Board,
+    pub stop: Arc<AtomicBool>,
     player: Side,
     model: Runnable,
     mct: Vec<MCTNode>,
@@ -77,7 +77,7 @@ impl EngineCore {
         let best = root
             .iter_children(&self.mct)
             .enumerate()
-            .max_by(|(_, a), (_, b)| a.value().total_cmp(&b.value()))
+            .max_by(|(_, a), (_, b)| a.visits.cmp(&b.visits))
             .map_or(Move::NULL, |(i, _)| moves[i]);
 
         debug_assert_ne!(best, Move::NULL);
@@ -105,15 +105,19 @@ impl EngineCore {
         trajectory: &mut Vec<u32>,
     ) -> Result<f32, Box<dyn Error + Send + Sync>> {
         let mut node_idx: u32 = 0;
-        while let Some(child_idx) = self.mct[node_idx as usize].select(&self.mct) {
+        trajectory.push(node_idx);
+        let mut invert = false;
+
+        while let Some(child_idx) = self.mct[node_idx as usize].select(&self.mct, invert) {
             let child = &self.mct[child_idx as usize];
             trajectory.push(child_idx);
             self.board.push(child.action);
             if child.is_terminal() {
-                return Ok(child.value_sum);
+                return Ok(child.value());
             }
 
             node_idx = child_idx;
+            invert = !invert;
         }
 
         if self.board.is_draw() {
@@ -135,9 +139,12 @@ impl EngineCore {
     fn backpropagate(&mut self, value: f32, trajectory: &[u32]) {
         for &node_idx in trajectory.iter().rev() {
             let node = &mut self.mct[node_idx as usize];
+
             node.value_sum += value;
             node.visits += 1;
+        }
 
+        for _ in 1..trajectory.len() {
             self.board.pop();
         }
     }
