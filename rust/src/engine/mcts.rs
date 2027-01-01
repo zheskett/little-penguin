@@ -10,6 +10,7 @@ pub struct MCTNode {
     pub num_children: u8,
     pub visits: u32,
     pub value_sum: f32,
+    pub mate_num: i8,
 }
 
 impl MCTNode {
@@ -40,8 +41,9 @@ impl MCTNode {
         let child_val = nodes
             [self.children_idx as usize..(self.children_idx as usize + self.num_children as usize)]
             .iter()
-            .map(|x| self.puct_value(x, invert))
             .enumerate()
+            .filter(|(_, x)| x.mate_num == 0)
+            .map(|(i, x)| (i, self.puct_value(x, invert)))
             .max_by(|(_, x), (_, y)| x.total_cmp(y));
 
         child_val.map(|(i, _)| i as u32 + self.children_idx)

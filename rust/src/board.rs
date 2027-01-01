@@ -36,6 +36,8 @@ pub fn fmt_bb(bb: BitBoard) -> String {
 pub(crate) struct Board {
     pub state: BoardState,
     pub undo_stack: Vec<BoardState>,
+    pub timers_ms: [u32; 2],
+    pub incs_ms: [u32; 2],
     moves: Option<Vec<Move>>,
 }
 
@@ -94,8 +96,8 @@ pub(crate) struct BoardState {
     pub turn: Side,
     pub castle_rights: BitBoard,
     pub ep: Option<Square>,
-    pub hmc: i32,
-    pub fmn: i32,
+    pub hmc: u16,
+    pub fmn: u16,
     pub last_move: Move,
     pub game_flag: Option<GameFlag>,
     pub repetition: u8,
@@ -156,6 +158,8 @@ impl Default for Board {
         Self {
             state: Default::default(),
             undo_stack: Vec::with_capacity(UNDO_STACK_SIZE),
+            timers_ms: [300_000, 300_000],
+            incs_ms: [500, 500],
             moves: Default::default(),
         }
     }

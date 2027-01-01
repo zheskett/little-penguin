@@ -16,13 +16,20 @@ use crate::{
         input::{handle_input, poll_input},
         sound::SoundHandler,
         uci::UciHandler,
-        ui::{LEFT_INFO_BLOCK_SIZE, OverPopup, Popup, PopupType, draw_info_blocks, draw_rank_file},
+        ui::{
+            LEFT_INFO_BLOCK_SIZE, LogBox, OverPopup, Popup, PopupType, RIGHT_DEBUG_BLOCK_SIZE,
+            draw_info_blocks, draw_rank_file,
+        },
     },
 };
+
+pub static MOVE_TIMES: [usize; 10] = [50, 100, 200, 500, 1000, 2000, 3000, 5000, 10_000, 30_000];
+pub const SCROLL_SPEED: u16 = 3;
 
 pub enum AppEvent {
     Input(crossterm::event::Event),
     Uci(String),
+    EngineLog(String),
 }
 
 #[derive(Debug, Default)]
@@ -40,7 +47,9 @@ pub struct AppState {
     pub sound_handler: SoundHandler,
     pub uci_handler: UciHandler,
 
+    pub log_box: LogBox,
     pub popup: Option<PopupType>,
+    pub move_time_idx: usize,
     pub awaiting_penguin: bool,
     pub should_close: bool,
 }
@@ -59,8 +68,11 @@ impl AppState {
 pub fn app(terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
     let mut state = AppState {
         board: Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")?,
+        move_time_idx: 3,
         ..Default::default()
     };
+    state.log_box.auto_scroll = true;
+
     let (sender, receiver) = mpsc::channel::<AppEvent>();
 
     state.uci_handler.init(sender.clone())?;
@@ -112,19 +124,26 @@ fn handle_events(
             state.awaiting_penguin = false;
             _ = state.board.push_encoded(&m_enc);
         }
+        AppEvent::EngineLog(log) => {
+            state.log_box.push(log);
+        }
     }
 
     Ok(())
 }
 
 fn render(frame: &mut Frame, state: &mut AppState) {
+    let log_width = RIGHT_DEBUG_BLOCK_SIZE.max((frame.area().width * 30) / 100);
     let vertical = Layout::vertical([Constraint::Fill(1)]).vertical_margin(1);
     let horizontal = Layout::horizontal([
         Constraint::Length(LEFT_INFO_BLOCK_SIZE + 2),
         Constraint::Fill(1),
+        Constraint::Length(log_width),
     ]);
+
     let [main] = frame.area().layout(&vertical);
-    let [_, area] = main.layout(&horizontal);
+    let [_, area, debug_area] = main.layout(&horizontal);
+    state.log_box.area = debug_area;
 
     let (cell_area, octant_size) = calc_canvas_config(area, frame.area().width);
     state.config.cell_area = cell_area;
@@ -134,6 +153,7 @@ fn render(frame: &mut Frame, state: &mut AppState) {
     draw_board_bg(frame.buffer_mut(), state);
     draw_rank_file(frame, state);
     draw_info_blocks(frame, state);
+    state.log_box.render(frame);
 
     state.popup.draw(frame, state.config.cell_area);
 }
@@ -144,7 +164,10 @@ fn calc_canvas_config(area: Rect, full_width: u16) -> (Rect, f64) {
     let y_cells = x_cells / 2;
 
     let cell_area = Rect {
-        x: std::cmp::max(area.x, (full_width - x_cells) / 2),
+        x: std::cmp::min(
+            area.width + area.x - x_cells - 1,
+            std::cmp::max(area.x, (full_width - x_cells) / 2),
+        ),
         y: area.y + (area.height - y_cells) / 2,
         width: x_cells,
         height: y_cells,

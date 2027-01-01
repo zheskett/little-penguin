@@ -1,13 +1,14 @@
 use std::sync::mpsc;
 
 use crossterm::event::KeyModifiers;
+use ratatui::layout::Position;
 
 use crate::{
     board::Square,
     moves::Move,
     pieces::PieceType,
     tui::{
-        app::{AppEvent, AppState, cell_to_xy, xy_to_square},
+        app::{AppEvent, AppState, MOVE_TIMES, SCROLL_SPEED, cell_to_xy, xy_to_square},
         sound::AppSound,
         ui::{PopupType, PromoPopup},
     },
@@ -45,6 +46,21 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         return;
     }
 
+    if key_event.code.is_up() {
+        state.move_time_idx = (state.move_time_idx + 1).min(MOVE_TIMES.len() - 1);
+        state
+            .log_box
+            .push(format!("TUI - Movetime = {}ms", MOVE_TIMES[state.move_time_idx]));
+        return;
+    }
+    if key_event.code.is_down() {
+        state.move_time_idx = state.move_time_idx.saturating_sub(1);
+        state
+            .log_box
+            .push(format!("TUI - Movetime = {}ms", MOVE_TIMES[state.move_time_idx]));
+        return;
+    }
+
     if key_event.code.is_char('f') {
         state.flipped = !state.flipped;
         state.hover_square = None;
@@ -66,6 +82,15 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         return;
     }
 
+    if key_event.code.is_char('u') && !state.awaiting_penguin && !state.popup.is_some() {
+        state.select_square = None;
+        state.click_square = None;
+        state.move_squares.clear();
+        state.capture_squares.clear();
+        state.board.pop();
+        return;
+    }
+
     if key_event.code.is_char(' ') && !state.awaiting_penguin && !state.popup.is_some() {
         state.select_square = None;
         state.click_square = None;
@@ -73,7 +98,9 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
         state.capture_squares.clear();
 
         _ = state.uci_handler.send(&state.board.get_full_uci());
-        _ = state.uci_handler.send("go");
+        _ = state
+            .uci_handler
+            .send(&format!("go movetime {}", MOVE_TIMES[state.move_time_idx]));
         state.awaiting_penguin = true;
     }
 
@@ -81,6 +108,28 @@ fn handle_key_event(key_event: &crossterm::event::KeyEvent, state: &mut AppState
 }
 
 fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut AppState) {
+    let cell_x = mouse_event.column;
+    let cell_y = mouse_event.row;
+    if state.log_box.area.contains(Position {
+        x: cell_x,
+        y: cell_y,
+    }) {
+        if mouse_event.kind.is_scroll_up() {
+            state.log_box.scroll = state.log_box.scroll.saturating_sub(SCROLL_SPEED);
+            state.log_box.auto_scroll = false;
+            return;
+        }
+
+        if mouse_event.kind.is_scroll_down() {
+            state.log_box.scroll =
+                (state.log_box.scroll + SCROLL_SPEED).min(state.log_box.max_scroll);
+            if state.log_box.scroll == state.log_box.max_scroll {
+                state.log_box.auto_scroll = true;
+            }
+            return;
+        }
+    }
+
     if state.popup.is_some() {
         handle_popup_input(mouse_event, state);
         return;
@@ -90,8 +139,6 @@ fn handle_mouse_event(mouse_event: &crossterm::event::MouseEvent, state: &mut Ap
         return;
     }
 
-    let cell_x = mouse_event.column;
-    let cell_y = mouse_event.row;
     state.hover_square = xy_to_square(cell_to_xy(cell_x, cell_y, state));
 
     if state.awaiting_penguin {

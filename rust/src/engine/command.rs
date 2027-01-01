@@ -6,12 +6,15 @@ use std::{
 
 use color_eyre::eyre::eyre;
 
-use crate::engine::{core::EngineCore, uci::UciHandler};
+use crate::{
+    engine::{core::EngineCore, uci::UciHandler},
+    pieces::Side,
+};
 
 #[derive(Debug)]
 pub enum EngineCmd {
     Bench(i32),
-    Go,
+    Go(GoInfo),
     IsReady,
     PerftDivide(i32),
     Position(String, Vec<String>),
@@ -23,12 +26,21 @@ pub enum EngineRaw {
     Out(String),
 }
 
+#[derive(Debug, Default)]
+pub struct GoInfo {
+    pub wtime: Option<u32>,
+    pub btime: Option<u32>,
+    pub winc: Option<u32>,
+    pub binc: Option<u32>,
+    pub movetime: Option<u32>,
+}
+
 impl EngineCore {
     pub fn poll(&mut self) -> color_eyre::Result<(), RecvError> {
         loop {
             let send_res = match self.rx.recv()? {
                 EngineCmd::Bench(depth) => self.run_bench(depth),
-                EngineCmd::Go => self.run_go(),
+                EngineCmd::Go(info) => self.run_go(&info),
                 EngineCmd::IsReady => self.run_ready(),
                 EngineCmd::PerftDivide(depth) => self.run_perft(depth),
                 EngineCmd::Position(fen, items) => self.run_pos(fen, items),
@@ -55,11 +67,22 @@ impl EngineCore {
         Ok(())
     }
 
-    fn run_go(&mut self) -> color_eyre::Result<()> {
-        let m = self.best_move().map_err(|x| eyre!(x))?.encode();
+    fn run_go(&mut self, info: &GoInfo) -> color_eyre::Result<()> {
+        if let Some(wtime) = info.wtime {
+            self.board.timers_ms[Side::White as usize] = wtime;
+        }
+        if let Some(btime) = info.btime {
+            self.board.timers_ms[Side::Black as usize] = btime;
+        }
+        self.board.incs_ms[Side::White as usize] = info.winc.unwrap_or_default();
+        self.board.incs_ms[Side::Black as usize] = info.binc.unwrap_or_default();
+
+        let m = self
+            .best_move(info.movetime)
+            .map_err(|x| eyre!(x))?
+            .encode();
 
         let out = format!("bestmove {m}");
-
         self.tx.send(Ok(EngineRaw::Out(out)))?;
         Ok(())
     }

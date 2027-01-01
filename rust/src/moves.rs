@@ -204,7 +204,7 @@ impl Board {
         self.undo_stack.push(self.state);
 
         self.state.ep = None;
-        self.state.fmn += side as i32;
+        self.state.fmn += side as u16;
         self.state.hmc += 1;
 
         // Castle

@@ -1,15 +1,24 @@
 use std::{
     fs::File,
     io::{self, BufWriter, Write},
-    sync::{Arc, atomic::AtomicBool, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
 };
 
 use color_eyre::{self, eyre::bail, eyre::eyre};
+use log::info;
+use log4rs::Handle;
 
-use crate::engine::{
-    command::{EngineCmd, EngineRaw},
-    core::EngineCore,
+use crate::{
+    build_log4rs,
+    engine::{
+        command::{EngineCmd, EngineRaw, GoInfo},
+        core::EngineCore,
+    },
 };
 
 const LOG_FILE_DIR: &str = "../log.txt";
@@ -20,10 +29,11 @@ pub struct UciHandler {
     pub tx: mpsc::Sender<EngineCmd>,
     rx: mpsc::Receiver<color_eyre::Result<EngineRaw>>,
     stop_flag: Arc<AtomicBool>,
+    handle: Handle,
 }
 
 impl UciHandler {
-    pub fn start(should_log: bool) -> color_eyre::Result<()> {
+    pub fn start(handle: Handle, should_log: bool) -> color_eyre::Result<()> {
         let lw = if should_log { Some(BufWriter::new(File::create(LOG_FILE_DIR)?)) } else { None };
         let (tx_cmd, rx_cmd) = mpsc::channel::<EngineCmd>();
         let (tx_raw, rx_raw) = mpsc::channel::<color_eyre::Result<EngineRaw>>();
@@ -37,6 +47,7 @@ impl UciHandler {
             tx: tx_cmd,
             rx: rx_raw,
             stop_flag: stop,
+            handle,
         }
         .uci_loop()
     }
@@ -50,6 +61,7 @@ impl UciHandler {
             }
 
             let EngineRaw::In(cmd, tokens) = recv else { continue };
+            info!("Received: {} {}", cmd, tokens.join(" "));
 
             match cmd.as_str() {
                 "uci" => {
@@ -65,7 +77,9 @@ impl UciHandler {
                 }
                 "position" => self.position_cmd(&tokens)?,
                 "go" => self.go_cmd(&tokens)?,
+                "stop" => self.stop_flag.store(true, Ordering::Relaxed),
                 "quit" => break Ok(()),
+                "setoption" => self.option_cmd(&tokens)?,
                 _ => continue,
             };
         }
@@ -123,7 +137,44 @@ impl UciHandler {
             return Ok(());
         }
 
-        self.tx.send(EngineCmd::Go)?;
+        let mut info: GoInfo = GoInfo::default();
+        let to_find = [
+            ("wtime", &mut info.wtime),
+            ("btime", &mut info.btime),
+            ("winc", &mut info.winc),
+            ("binc", &mut info.binc),
+            ("movetime", &mut info.movetime),
+        ];
+        for item in to_find {
+            let Some(pos) = tokens.iter().position(|x| x == item.0) else {
+                continue;
+            };
+
+            if pos + 1 >= tokens.len() {
+                bail!("Bad command: go {}", tokens.join(" "));
+            }
+
+            let parsed: i64 = tokens[pos + 1].parse()?;
+            *item.1 = Some(parsed.max(0) as u32);
+        }
+
+        self.stop_flag.store(false, Ordering::Relaxed);
+        self.tx.send(EngineCmd::Go(info))?;
+        Ok(())
+    }
+
+    fn option_cmd(&mut self, tokens: &[String]) -> color_eyre::Result<()> {
+        if tokens[0] != "name" || tokens.len() < 4 {
+            return Ok(());
+        }
+
+        match tokens[1].as_str() {
+            "Debug" if tokens[2] == "value" => self
+                .handle
+                .set_config(build_log4rs(tokens[3].parse::<bool>()?)),
+            _ => (),
+        }
+
         Ok(())
     }
 

@@ -1,10 +1,14 @@
+use ansi_to_tui::IntoText;
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
     style::{Color, Style},
     symbols::Marker,
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap, canvas::Canvas},
+    widgets::{
+        Block, BorderType, Clear, Padding, Paragraph, Scrollbar, ScrollbarOrientation,
+        ScrollbarState, Wrap, canvas::Canvas,
+    },
 };
 
 use crate::{
@@ -20,11 +24,13 @@ use crate::{
 };
 
 pub const LEFT_INFO_BLOCK_SIZE: u16 = 20;
+pub const RIGHT_DEBUG_BLOCK_SIZE: u16 = 40;
 pub const BORDERED_TUI_SQUARE_SIZE: f64 = TUI_SQUARE_SIZE + 2.0;
 
 pub const PROMO_BOX_COLOR: Color = Color::Rgb(0x99, 0x6B, 0);
 const BG_SQUARE_COLOR: Color = Color::Rgb(85, 40, 5);
 const KEYBINDS_BOX_COLOR: Color = Color::Magenta;
+const LOG_BOX_COLOR: Color = Color::Rgb(40, 200, 40);
 
 const OVER_POPUP_COLOR: Color = Color::Rgb(0xCC, 0x11, 0x11);
 
@@ -204,6 +210,62 @@ impl Popup for OverPopup {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct LogBox {
+    pub lines: Vec<Line<'static>>,
+    pub scroll: u16,
+    pub max_scroll: u16,
+    pub auto_scroll: bool,
+    pub area: Rect,
+}
+
+impl LogBox {
+    pub fn push(&mut self, log: String) {
+        let line = match log.into_text() {
+            Ok(text) => text.lines.into_iter().next().unwrap_or_default(),
+            Err(_) => Line::raw(log),
+        };
+
+        self.lines.push(line);
+
+        if self.lines.len() >= 2048 {
+            self.lines.remove(0);
+
+            if !self.auto_scroll {
+                self.scroll = self.scroll.saturating_sub(1);
+            }
+        }
+    }
+
+    pub fn render(&mut self, frame: &mut Frame) {
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .title("Penguin Logs")
+            .border_style(Style::new().fg(LOG_BOX_COLOR).bold())
+            .padding(Padding::horizontal(1));
+
+        let paragraph = Paragraph::new(Text::from(self.lines.clone())).wrap(Wrap { trim: true });
+
+        let inner = block.inner(self.area);
+        self.max_scroll = (paragraph.line_count(inner.width) as u16).saturating_sub(inner.height);
+
+        self.scroll =
+            if self.auto_scroll { self.max_scroll } else { self.scroll.min(self.max_scroll) };
+
+        frame.render_widget(paragraph.scroll((self.scroll, 0)).block(block), self.area);
+
+        if self.max_scroll > 0 {
+            let mut scroll_state =
+                ScrollbarState::new(self.max_scroll as usize + 1).position(self.scroll as usize);
+            frame.render_stateful_widget(
+                Scrollbar::new(ScrollbarOrientation::VerticalRight),
+                self.area,
+                &mut scroll_state,
+            );
+        }
+    }
+}
+
 pub fn draw_rank_file(frame: &mut Frame, state: &AppState) {
     let bot_layout = Layout::horizontal([Constraint::Ratio(1, 8); 8]);
     let left_layout = Layout::vertical([Constraint::Ratio(1, 8); 8]);
@@ -254,7 +316,7 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
     )
     .layout(&Layout::horizontal([Constraint::Length(LEFT_INFO_BLOCK_SIZE - 2)]).flex(Flex::Center));
 
-    let layout = Layout::vertical([Constraint::Max(2), Constraint::Length(6)]);
+    let layout = Layout::vertical([Constraint::Max(2), Constraint::Length(8)]);
     let [_, left_rect] = centered.layout(&layout);
 
     let text: Vec<Line> = vec![
@@ -267,8 +329,16 @@ pub fn draw_info_blocks(frame: &mut Frame, state: &AppState) {
             Span::styled(" - Flip Board", Style::new().white().not_bold()),
         ]),
         Line::from(vec![
+            Span::styled("u", Style::new().white().bold().underlined()),
+            Span::styled(" - Undo", Style::new().white().not_bold()),
+        ]),
+        Line::from(vec![
             Span::styled("r", Style::new().white().bold().underlined()),
             Span::styled(" - Reset", Style::new().white().not_bold()),
+        ]),
+        Line::from(vec![
+            Span::styled("↕", Style::new().white().bold()),
+            Span::styled(" - ± Movetime", Style::new().white().not_bold()),
         ]),
         Line::from(vec![
             Span::styled("␣", Style::new().white().bold()),
