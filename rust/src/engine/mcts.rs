@@ -1,6 +1,7 @@
 use crate::moves::Move;
 
 const C_PUCT: f32 = 1.5;
+const FPU_MODIFIER: f32 = 0.33;
 
 #[derive(Debug, Default)]
 pub struct MCTNode {
@@ -38,12 +39,14 @@ impl MCTNode {
         if !self.visited() {
             return None;
         }
+
+        let fpu = self.fpu_value(nodes, invert);
         let child_val = nodes
             [self.children_idx as usize..(self.children_idx as usize + self.num_children as usize)]
             .iter()
             .enumerate()
             .filter(|(_, x)| x.mate_num == 0)
-            .map(|(i, x)| (i, self.puct_value(x, invert)))
+            .map(|(i, x)| (i, self.puct_value(x, fpu, invert)))
             .max_by(|(_, x), (_, y)| x.total_cmp(y));
 
         child_val.map(|(i, _)| i as u32 + self.children_idx)
@@ -65,14 +68,25 @@ impl MCTNode {
         if self.visited() { self.value_sum / self.visits as f32 } else { 0.0 }
     }
 
-    fn puct_value(&self, child: &Self, invert: bool) -> f32 {
+    fn puct_value(&self, child: &Self, fpu: f32, invert: bool) -> f32 {
         let exploration_value =
             C_PUCT * child.prior * ((self.visits as f32).sqrt() / (1.0 + child.visits as f32));
 
-        if invert {
-            return -child.value() + exploration_value;
-        }
-        child.value() + exploration_value
+        let c_val =
+            if child.visited() { if invert { -child.value() } else { child.value() } } else { fpu };
+
+        c_val + exploration_value
+    }
+
+    fn fpu_value(&self, nodes: &[Self], invert: bool) -> f32 {
+        let priors: f32 = self
+            .iter_children(nodes)
+            .filter(|x| x.visited())
+            .map(|x| x.prior)
+            .sum();
+
+        let val = if invert { -self.value() } else { self.value() };
+        val - FPU_MODIFIER * priors.sqrt()
     }
 
     #[inline]
