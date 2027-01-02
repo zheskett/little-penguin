@@ -39,6 +39,7 @@ pub struct EngineCore {
     pub board: Board,
     pub stop: Arc<AtomicBool>,
     player: Side,
+    nodes_searched: u32,
     model: Runnable,
     mct: Vec<MCTNode>,
 }
@@ -60,6 +61,7 @@ impl EngineCore {
             stop,
             board: Board::new(),
             player: Side::White,
+            nodes_searched: 0,
             mct: Vec::new(),
             model,
         };
@@ -73,11 +75,13 @@ impl EngineCore {
         &mut self,
         move_time: Option<u32>,
     ) -> Result<Move, Box<dyn Error + Send + Sync>> {
-        self.player = self.board.state.turn;
         let moves = self.board.take_moves();
         if moves.is_empty() {
             return Ok(Move::NULL);
         }
+
+        self.player = self.board.state.turn;
+        self.nodes_searched = 1;
 
         self.run_mcts(&moves, move_time)?;
 
@@ -86,26 +90,6 @@ impl EngineCore {
 
         debug_assert_ne!(best, Move::NULL);
         Ok(best)
-    }
-
-    fn best_mct(&self, node: &MCTNode) -> usize {
-        if node.mate_num != 0 {
-            log::debug!("Found: mate in {}", node.mate_num / 2);
-            return node
-                .iter_children(&self.mct)
-                .enumerate()
-                .filter(|(_, x)| x.mate_num.signum() == node.mate_num.signum())
-                .min_by(|(_, a), (_, b)| a.mate_num.cmp(&b.mate_num))
-                .unwrap()
-                .0;
-        }
-
-        node.iter_children(&self.mct)
-            .enumerate()
-            .filter(|(_, x)| x.mate_num == 0)
-            .max_by(|(_, a), (_, b)| a.visits.cmp(&b.visits))
-            .unwrap()
-            .0
     }
 
     fn run_mcts(
@@ -169,6 +153,8 @@ impl EngineCore {
             node_idx = child_idx;
             invert = !invert;
         }
+
+        self.nodes_searched += 1;
 
         if self.board.is_draw() {
             return Ok(0.0);
@@ -234,6 +220,33 @@ impl EngineCore {
         for _ in 1..trajectory.len() {
             self.board.pop();
         }
+    }
+
+    fn best_mct(&self, node: &MCTNode) -> usize {
+        log::debug!("Nodes Searched: {}", self.nodes_searched);
+
+        if node.mate_num != 0 {
+            log::debug!("Found: mate in {}", node.mate_num / 2);
+            return node
+                .iter_children(&self.mct)
+                .enumerate()
+                .filter(|(_, x)| x.mate_num.signum() == node.mate_num.signum())
+                .min_by(|(_, a), (_, b)| a.mate_num.cmp(&b.mate_num))
+                .unwrap()
+                .0;
+        }
+
+        let found = node
+            .iter_children(&self.mct)
+            .enumerate()
+            .filter(|(_, x)| x.mate_num == 0)
+            .max_by(|(_, a), (_, b)| a.visits.cmp(&b.visits))
+            .unwrap();
+
+        log::debug!("Selected Value: {}", found.1.value());
+        log::debug!("Selected Visits: {}", found.1.visits);
+
+        found.0
     }
 
     /// Value, Actions

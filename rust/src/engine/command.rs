@@ -7,7 +7,7 @@ use std::{
 use color_eyre::eyre::eyre;
 
 use crate::{
-    engine::{core::EngineCore, uci::UciHandler},
+    engine::{core::EngineCore, translation::to_pretty, uci::UciHandler},
     pieces::Side,
 };
 
@@ -135,17 +135,5 @@ impl UciHandler {
                 break Ok(());
             }
         }
-    }
-}
-
-fn to_pretty(n: f64) -> String {
-    if n >= 1e9 {
-        format!("{:.2}B", n / 1e9)
-    } else if n >= 1e6 {
-        format!("{:.2}M", n / 1e6)
-    } else if n >= 1e3 {
-        format!("{:.2}K", n / 1e3)
-    } else {
-        format!("{:.2}", n)
     }
 }

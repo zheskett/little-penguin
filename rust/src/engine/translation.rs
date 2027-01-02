@@ -61,6 +61,18 @@ pub fn sig_2xm1(x: f32) -> f32 {
     2.0 * sigmoid(x) - 1.0
 }
 
+pub fn to_pretty(n: f64) -> String {
+    if n >= 1e9 {
+        format!("{:.2}B", n / 1e9)
+    } else if n >= 1e6 {
+        format!("{:.2}M", n / 1e6)
+    } else if n >= 1e3 {
+        format!("{:.2}K", n / 1e3)
+    } else {
+        format!("{:.2}", n)
+    }
+}
+
 fn white_to_tensor(slice: &mut [f32], board: &Board) {
     for side in SIDES {
         for piece in PIECES {

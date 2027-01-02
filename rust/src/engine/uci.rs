@@ -10,7 +10,6 @@ use std::{
 };
 
 use color_eyre::{self, eyre::bail, eyre::eyre};
-use log::info;
 use log4rs::Handle;
 
 use crate::{
@@ -61,7 +60,7 @@ impl UciHandler {
             }
 
             let EngineRaw::In(cmd, tokens) = recv else { continue };
-            info!("Received: {} {}", cmd, tokens.join(" "));
+            // info!("Received: {} {}", cmd, tokens.join(" "));
 
             match cmd.as_str() {
                 "uci" => {

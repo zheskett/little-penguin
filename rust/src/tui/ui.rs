@@ -228,7 +228,7 @@ impl LogBox {
 
         self.lines.push(line);
 
-        if self.lines.len() >= 2048 {
+        if self.lines.len() >= 256 {
             self.lines.remove(0);
 
             if !self.auto_scroll {
